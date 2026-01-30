@@ -738,6 +738,7 @@ class PlayerActivity :
     }
 
     super.finish()
+    overridePendingTransition(0, 0)
   }
 
   @RequiresApi(Build.VERSION_CODES.P)
@@ -755,6 +756,7 @@ class PlayerActivity :
     }
 
     super.finishAndRemoveTask()
+    overridePendingTransition(0, 0)
   }
 
   override fun onStop() {

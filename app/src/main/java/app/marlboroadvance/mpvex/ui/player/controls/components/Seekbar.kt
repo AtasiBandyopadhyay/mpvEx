@@ -60,9 +60,27 @@ import app.marlboroadvance.mpvex.ui.theme.spacing
 import app.marlboroadvance.mpvex.preferences.SeekbarStyle
 import dev.vivvvek.seeker.Segment
 import `is`.xyz.mpv.Utils
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.consumeAsFlow
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -86,9 +104,36 @@ fun SeekbarWithTimers(
   var isUserInteracting by remember { mutableStateOf(false) }
   var userPosition by remember { mutableFloatStateOf(position) }
 
+  // Focus handling for TV/Keyboard
+  val focusRequester = remember { FocusRequester() }
+  var isFocused by remember { mutableStateOf(false) }
+  
+  // Animation for focus
+  val focusScale by animateFloatAsState(if (isFocused) 1.1f else 1f, label = "focusScale")
+  val focusAlpha by animateFloatAsState(if (isFocused) 1f else 0f, label = "focusAlpha")
+
+  // Debounced seek for D-pad to prevent flooding MPV
+  val seekChannel = remember { Channel<Float>(Channel.CONFLATED) }
+  
+  LaunchedEffect(Unit) {
+      @OptIn(FlowPreview::class)
+      seekChannel.consumeAsFlow()
+          .debounce(150) // Wait 150ms after last key press
+          .collect { targetPos ->
+              onValueChange(targetPos) // This updates UI immediately 
+              onValueChangeFinished()  // This commits the seek to MPV
+              isUserInteracting = false
+          }
+  }
+
   // Animated position for smooth transitions
   val animatedPosition = remember { Animatable(position) }
   val scope = rememberCoroutineScope()
+  
+  // Keep userPosition in sync with position when not interacting
+  // This is crucial: if we seek via key, userPosition drifts from actual position until seek finishes.
+  // We need to ensure that when we start a NEW interaction (touch or key), we start from the current visual position.
+  val currentPosition = if (isUserInteracting) userPosition else animatedPosition.value
 
   // Only animate position updates when user is not interacting
   LaunchedEffect(position, isUserInteracting) {
@@ -127,7 +172,46 @@ fun SeekbarWithTimers(
         Modifier
           .weight(1f)
           .height(48.dp)
-          .padding(vertical = 8.dp), // Add vertical padding for larger touch area
+          .padding(vertical = 8.dp) // Add vertical padding for larger touch area
+          .focusRequester(focusRequester)
+          .onFocusChanged { isFocused = it.isFocused }
+          .focusable()
+          .scale(focusScale)
+          .onKeyEvent { keyEvent ->
+              if (keyEvent.type == KeyEventType.KeyDown) {
+                 val seekAmount = when (keyEvent.key) {
+                     Key.DirectionLeft -> -10f // Seek back 10s (adjustable)
+                     Key.DirectionRight -> 10f // Seek forward 10s
+                     else -> 0f
+                 }
+                 
+                 if (seekAmount != 0f) {
+                     // Start interacting state
+                     if (!isUserInteracting) {
+                         isUserInteracting = true
+                         // Initialize userPosition from current visual state
+                         userPosition = animatedPosition.value
+                     }
+                     
+                     val newPos = (userPosition + seekAmount).coerceIn(0f, duration)
+                     userPosition = newPos
+                     
+                     // Visual update immediately
+                     scope.launch { animatedPosition.snapTo(newPos) }
+                     
+                     // Debounced commit
+                     seekChannel.trySend(newPos)
+                     return@onKeyEvent true
+                 }
+              }
+              false
+          }
+           // Add a visual indicator for focus
+          .border(
+              width = if (isFocused) 2.dp else 0.dp,
+              color = if (isFocused) MaterialTheme.colorScheme.primary else Color.Transparent,
+              shape = RoundedCornerShape(8.dp)
+          ),
       contentAlignment = Alignment.Center,
     ) {
       // Invisible expanded touch area

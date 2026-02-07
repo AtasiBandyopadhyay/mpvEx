@@ -176,6 +176,7 @@ dependencies {
   implementation(libs.androidx.compose.animation.graphics)
   implementation(libs.material)
   implementation(libs.mediasession)
+  implementation("androidx.graphics:graphics-core:1.0.0-alpha05")
   implementation(libs.androidx.preferences.ktx)
   implementation(libs.androidx.documentfile)
   implementation(libs.saveable)

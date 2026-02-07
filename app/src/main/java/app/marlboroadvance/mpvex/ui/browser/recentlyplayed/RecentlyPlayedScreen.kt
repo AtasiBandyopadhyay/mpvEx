@@ -171,9 +171,9 @@ object RecentlyPlayedScreen : Screen {
       }
     }
 
-    // Track scroll for FAB visibility
-    val listState = LazyListState()
-    val gridState = LazyGridState()
+    // Track scroll for FAB visibility - create states here to pass to content
+    val listState = remember { LazyListState() }
+    val gridState = remember { LazyGridState() }
     val browserPreferences = koinInject<BrowserPreferences>()
     val mediaLayoutMode by browserPreferences.mediaLayoutMode.collectAsState()
     app.marlboroadvance.mpvex.ui.browser.fab.FabScrollHelper.trackScrollForFabVisibility(
@@ -343,6 +343,8 @@ object RecentlyPlayedScreen : Screen {
             },
             modifier = Modifier.padding(padding),
             isInSelectionMode = selectionManager.isInSelectionMode,
+            listState = listState,
+            gridState = gridState,
           )
         }
       }
@@ -422,6 +424,8 @@ private fun RecentItemsContent(
   onPlaylistClick: suspend (RecentlyPlayedItem.PlaylistItem) -> Unit,
   modifier: Modifier = Modifier,
   isInSelectionMode: Boolean = false,
+  listState: LazyListState,
+  gridState: LazyGridState,
 ) {
   val gesturePreferences = koinInject<GesturePreferences>()
   val browserPreferences = koinInject<app.marlboroadvance.mpvex.preferences.BrowserPreferences>()
@@ -431,13 +435,19 @@ private fun RecentItemsContent(
   val showSubtitleIndicator by browserPreferences.showSubtitleIndicator.collectAsState()
   val showVideoThumbnails by browserPreferences.showVideoThumbnails.collectAsState()
   val mediaLayoutMode by browserPreferences.mediaLayoutMode.collectAsState()
-  val folderGridColumns by browserPreferences.folderGridColumns.collectAsState()
-  val videoGridColumns by browserPreferences.videoGridColumns.collectAsState()
+  val folderGridColumnsPortrait by browserPreferences.folderGridColumnsPortrait.collectAsState()
+  val folderGridColumnsLandscape by browserPreferences.folderGridColumnsLandscape.collectAsState()
+  val videoGridColumnsPortrait by browserPreferences.videoGridColumnsPortrait.collectAsState()
+  val videoGridColumnsLandscape by browserPreferences.videoGridColumnsLandscape.collectAsState()
+
+  val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+  val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+
+  val folderGridColumns = if (isLandscape) folderGridColumnsLandscape else folderGridColumnsPortrait
+  val videoGridColumns = if (isLandscape) videoGridColumnsLandscape else videoGridColumnsPortrait
 
   val isGridMode = mediaLayoutMode == MediaLayoutMode.GRID
 
-  val listState = LazyListState()
-  val gridState = LazyGridState()
   val coroutineScope = rememberCoroutineScope()
   val isRefreshing = remember { mutableStateOf(false) }
 

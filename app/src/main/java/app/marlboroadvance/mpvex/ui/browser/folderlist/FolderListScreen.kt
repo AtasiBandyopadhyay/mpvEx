@@ -15,7 +15,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ViewList
@@ -59,6 +61,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -105,8 +108,6 @@ import app.marlboroadvance.mpvex.ui.browser.sheets.PlayLinkSheet
 import app.marlboroadvance.mpvex.ui.browser.states.EmptyState
 import app.marlboroadvance.mpvex.ui.browser.states.LoadingState
 import app.marlboroadvance.mpvex.ui.browser.states.PermissionDeniedState
-import app.marlboroadvance.mpvex.ui.compose.LocalLazyGridState
-import app.marlboroadvance.mpvex.ui.compose.LocalLazyListState
 import app.marlboroadvance.mpvex.ui.utils.LocalBackStack
 import app.marlboroadvance.mpvex.utils.history.RecentlyPlayedOps
 import app.marlboroadvance.mpvex.utils.media.MediaUtils
@@ -166,16 +167,20 @@ object FolderListScreen : Screen {
 
     // Preferences
     val mediaLayoutMode by browserPreferences.mediaLayoutMode.collectAsState()
-    val folderGridColumns by browserPreferences.folderGridColumns.collectAsState()
+    val folderGridColumnsPortrait by browserPreferences.folderGridColumnsPortrait.collectAsState()
+  val folderGridColumnsLandscape by browserPreferences.folderGridColumnsLandscape.collectAsState()
+  val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+  val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+  val folderGridColumns = if (isLandscape) folderGridColumnsLandscape else folderGridColumnsPortrait
     val showSubtitleIndicator by browserPreferences.showSubtitleIndicator.collectAsState()
     val folderSortType by browserPreferences.folderSortType.collectAsState()
     val folderSortOrder by browserPreferences.folderSortOrder.collectAsState()
     val tapThumbnailToSelect by gesturePreferences.tapThumbnailToSelect.collectAsState()
     val enableRecentlyPlayed by advancedPreferences.enableRecentlyPlayed.collectAsState()
 
-    // UI state
-    val listState = LocalLazyListState.current
-    val gridState = LocalLazyGridState.current
+    // UI state - use standalone states to avoid scroll issues with predictive back gesture
+    val listState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
     val navigationBarHeight = LocalNavigationBarHeight.current
     val isRefreshing = remember { mutableStateOf(false) }
     val sortDialogOpen = rememberSaveable { mutableStateOf(false) }
@@ -292,10 +297,9 @@ object FolderListScreen : Screen {
       }
     }
 
-    // Back handler
-    androidx.activity.compose.BackHandler(
-      enabled = selectionManager.isInSelectionMode || isSearching || isFabExpanded.value
-    ) {
+    // Optimized back handler for immediate response
+    val shouldHandleBack = selectionManager.isInSelectionMode || isSearching || isFabExpanded.value
+    androidx.activity.compose.BackHandler(enabled = shouldHandleBack) {
       when {
         isFabExpanded.value -> isFabExpanded.value = false
         selectionManager.isInSelectionMode -> selectionManager.clear()
@@ -519,6 +523,8 @@ object FolderListScreen : Screen {
                 onVideoClick = { video ->
                   MediaUtils.playFile(video, context, "search")
                 },
+                listState = listState, // Pass the main listState for FAB tracking
+                isFabVisible = isFabVisible, // Pass FAB visibility state
               )
             } else {
               FolderListContent(
@@ -598,8 +604,35 @@ private fun SearchContent(
   showSubtitleIndicator: Boolean,
   onFolderClick: (FileSystemItem.Folder) -> Unit,
   onVideoClick: (app.marlboroadvance.mpvex.domain.media.model.Video) -> Unit,
+  listState: LazyListState, // Accept the main listState
+  isFabVisible: androidx.compose.runtime.MutableState<Boolean>, // Accept FAB visibility state
 ) {
-  val searchListState = LazyListState()
+  // Track scroll for FAB visibility in search mode with proper scroll direction detection
+  val previousIndex = remember { mutableIntStateOf(0) }
+  val previousOffset = remember { mutableIntStateOf(0) }
+  
+  LaunchedEffect(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) {
+    val currentIndex = listState.firstVisibleItemIndex
+    val currentOffset = listState.firstVisibleItemScrollOffset
+    
+    // Show FAB when at the top
+    if (currentIndex == 0 && currentOffset == 0) {
+      isFabVisible.value = true
+    } else {
+      // Calculate if scrolling down or up
+      val isScrollingDown = if (currentIndex != previousIndex.value) {
+        currentIndex > previousIndex.value
+      } else {
+        currentOffset > previousOffset.value
+      }
+      
+      // Hide when scrolling down, show when scrolling up
+      isFabVisible.value = !isScrollingDown
+    }
+    
+    previousIndex.value = currentIndex
+    previousOffset.value = currentOffset
+  }
 
   Box(modifier = Modifier.fillMaxSize()) {
     when {
@@ -644,7 +677,7 @@ private fun SearchContent(
         Box(modifier = Modifier.fillMaxSize()) {
           // Content extends full height for transparency
           LazyColumn(
-            state = searchListState,
+            state = listState, // Use the passed listState
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
               start = 8.dp,
@@ -712,7 +745,7 @@ private fun SearchContent(
               .padding(bottom = navigationBarHeight)
           ) {
             LazyColumnScrollbar(
-              state = searchListState,
+              state = listState, // Use the passed listState
               settings = ScrollbarSettings(
                 thumbUnselectedColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
                 thumbSelectedColor = MaterialTheme.colorScheme.primary,
@@ -996,28 +1029,45 @@ private fun FolderSortDialog(
   val showTotalVideosChip by browserPreferences.showTotalVideosChip.collectAsState()
   val showTotalDurationChip by browserPreferences.showTotalDurationChip.collectAsState()
   val showTotalSizeChip by browserPreferences.showTotalSizeChip.collectAsState()
+  val showDateChip by browserPreferences.showDateChip.collectAsState()
   val showFolderPath by browserPreferences.showFolderPath.collectAsState()
   val unlimitedNameLines by appearancePreferences.unlimitedNameLines.collectAsState()
   val folderViewMode by browserPreferences.folderViewMode.collectAsState()
   val mediaLayoutMode by browserPreferences.mediaLayoutMode.collectAsState()
-  val folderGridColumns by browserPreferences.folderGridColumns.collectAsState()
-  val videoGridColumns by browserPreferences.videoGridColumns.collectAsState()
+  val folderGridColumnsPortrait by browserPreferences.folderGridColumnsPortrait.collectAsState()
+  val folderGridColumnsLandscape by browserPreferences.folderGridColumnsLandscape.collectAsState()
+  val videoGridColumnsPortrait by browserPreferences.videoGridColumnsPortrait.collectAsState()
+  val videoGridColumnsLandscape by browserPreferences.videoGridColumnsLandscape.collectAsState()
+
+  val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+  val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+
+  val folderGridColumns = if (isLandscape) folderGridColumnsLandscape else folderGridColumnsPortrait
+  val videoGridColumns = if (isLandscape) videoGridColumnsLandscape else videoGridColumnsPortrait
 
   val folderGridColumnSelector = if (mediaLayoutMode == MediaLayoutMode.GRID) {
     GridColumnSelector(
-      label = "Grid Columns",
+      label = "Grid Columns (${if (isLandscape) "Landscape" else "Portrait"})",
       currentValue = folderGridColumns,
-      onValueChange = { browserPreferences.folderGridColumns.set(it) },
-      valueRange = 2f..4f,
-      steps = 1,
+      onValueChange = {
+        if (isLandscape) browserPreferences.folderGridColumnsLandscape.set(it)
+        else browserPreferences.folderGridColumnsPortrait.set(it)
+      },
+      valueRange = 2f..5f,
+      steps = 2,
     )
   } else null
 
   val videoGridColumnSelector = if (mediaLayoutMode == MediaLayoutMode.GRID) {
     GridColumnSelector(
-      label = "Video Grid Columns",
+      label = "Video Grid Columns (${if (isLandscape) "Landscape" else "Portrait"})",
       currentValue = videoGridColumns,
-      onValueChange = { browserPreferences.videoGridColumns.set(it) },
+      onValueChange = {
+        if (isLandscape) browserPreferences.videoGridColumnsLandscape.set(it)
+        else browserPreferences.videoGridColumnsPortrait.set(it)
+      },
+      valueRange = 1f..5f,
+      steps = 3,
     )
   } else null
 
@@ -1107,6 +1157,11 @@ private fun FolderSortDialog(
         label = "Folder Size",
         checked = showTotalSizeChip,
         onCheckedChange = { browserPreferences.showTotalSizeChip.set(it) },
+      ),
+      VisibilityToggle(
+        label = "Date",
+        checked = showDateChip,
+        onCheckedChange = { browserPreferences.showDateChip.set(it) },
       ),
     ),
     folderGridColumnSelector = folderGridColumnSelector,

@@ -149,6 +149,7 @@ fun TopRightPlayerControlsLandscape(
   onOpenPanel: (Panels) -> Unit,
   viewModel: PlayerViewModel,
   activity: PlayerActivity,
+  buttonSize: Dp = 45.dp,
 ) {
   Row(
     verticalAlignment = Alignment.CenterVertically,
@@ -172,7 +173,7 @@ fun TopRightPlayerControlsLandscape(
         onOpenPanel = onOpenPanel,
         viewModel = viewModel,
         activity = activity,
-        buttonSize = 45.dp,
+        buttonSize = buttonSize,
       )
     }
   }
@@ -195,6 +196,7 @@ fun BottomRightPlayerControlsLandscape(
   onOpenPanel: (Panels) -> Unit,
   viewModel: PlayerViewModel,
   activity: PlayerActivity,
+  buttonSize: Dp = 45.dp,
 ) {
   Row(
     verticalAlignment = Alignment.CenterVertically,
@@ -218,7 +220,7 @@ fun BottomRightPlayerControlsLandscape(
         onOpenPanel = onOpenPanel,
         viewModel = viewModel,
         activity = activity,
-        buttonSize = 45.dp,
+        buttonSize = buttonSize,
       )
     }
   }
@@ -241,6 +243,7 @@ fun BottomLeftPlayerControlsLandscape(
   onOpenPanel: (Panels) -> Unit,
   viewModel: PlayerViewModel,
   activity: PlayerActivity,
+  buttonSize: Dp = 45.dp,
 ) {
   Row(
     verticalAlignment = Alignment.CenterVertically,
@@ -264,7 +267,7 @@ fun BottomLeftPlayerControlsLandscape(
         onOpenPanel = onOpenPanel,
         viewModel = viewModel,
         activity = activity,
-        buttonSize = 45.dp,
+        buttonSize = buttonSize,
       )
     }
   }

@@ -70,6 +70,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -115,6 +117,7 @@ import app.marlboroadvance.mpvex.ui.player.controls.components.sheets.toFixed
 import app.marlboroadvance.mpvex.ui.theme.controlColor
 import app.marlboroadvance.mpvex.ui.theme.playerRippleConfiguration
 import app.marlboroadvance.mpvex.ui.theme.spacing
+import app.marlboroadvance.mpvex.utils.tv.rememberIsAndroidTV
 import `is`.xyz.mpv.MPVLib
 import `is`.xyz.mpv.Utils
 import kotlinx.collections.immutable.persistentListOf
@@ -182,6 +185,12 @@ fun PlayerControls(
   val isSpeedNonOne by remember(playbackSpeed) {
     derivedStateOf { abs((playbackSpeed ?: 1f) - 1f) > 0.001f }
   }
+  val isTV = rememberIsAndroidTV()
+  // On TV use larger buttons (60dp) for comfortable 10-foot UI; phone keeps 45dp.
+  val tvButtonSize = if (isTV) 60.dp else 45.dp
+  // FocusRequester to auto-focus the play/pause button when controls appear on TV.
+  val playPauseFocusRequester = remember { FocusRequester() }
+
   val playerTimeToDisappear by playerPreferences.playerTimeToDisappear.collectAsState()
   val chapters by viewModel.chapters.collectAsState(persistentListOf())
   val playlistMode by playerPreferences.playlistMode.collectAsState()
@@ -243,6 +252,14 @@ fun PlayerControls(
     if (controlsShown && paused == false && !isSeeking) {
       delay(playerTimeToDisappear.toLong())
       viewModel.hideControls()
+    }
+  }
+
+  // On TV: when controls become visible, request focus on the play/pause button
+  // so the user can immediately press OK/ENTER without extra D-pad moves.
+  LaunchedEffect(controlsShown, isTV) {
+    if (isTV && controlsShown) {
+      runCatching { playPauseFocusRequester.requestFocus() }
     }
   }
 
@@ -838,7 +855,8 @@ fun PlayerControls(
                   Surface(
                     modifier =
                       Modifier
-                        .size(64.dp)
+                        .size(maxOf(64.dp, tvButtonSize))
+                        .focusRequester(playPauseFocusRequester)
                         .clip(CircleShape)
                         .clickable(interaction, ripple(), onClick = {
                           resetControlsTimestamp = System.currentTimeMillis()
@@ -937,7 +955,8 @@ fun PlayerControls(
                 Surface(
                   modifier =
                     Modifier
-                      .size(64.dp)
+                      .size(maxOf(64.dp, tvButtonSize))
+                      .focusRequester(playPauseFocusRequester)
                       .clip(CircleShape)
                       .clickable(interaction, ripple(), onClick = {
                         resetControlsTimestamp = System.currentTimeMillis()
@@ -1174,6 +1193,7 @@ fun PlayerControls(
             onOpenPanel = onOpenPanel,
             viewModel = viewModel,
             activity = activity,
+            buttonSize = tvButtonSize,
           )
         }
 
@@ -1253,6 +1273,7 @@ fun PlayerControls(
               onOpenPanel = onOpenPanel,
               viewModel = viewModel,
               activity = activity,
+              buttonSize = tvButtonSize,
             )
           }
         }
@@ -1309,6 +1330,7 @@ fun PlayerControls(
             onOpenPanel = onOpenPanel,
             viewModel = viewModel,
             activity = activity,
+            buttonSize = tvButtonSize,
           )
         }
 

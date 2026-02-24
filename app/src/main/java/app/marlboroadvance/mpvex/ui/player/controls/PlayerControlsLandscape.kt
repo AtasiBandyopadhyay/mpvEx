@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.marlboroadvance.mpvex.preferences.PlayerButton
 import app.marlboroadvance.mpvex.ui.player.Panels
@@ -149,6 +150,7 @@ fun TopRightPlayerControlsLandscape(
   onOpenPanel: (Panels) -> Unit,
   viewModel: PlayerViewModel,
   activity: PlayerActivity,
+  buttonSize: Dp = 45.dp,
 ) {
   Row(
     verticalAlignment = Alignment.CenterVertically,
@@ -172,7 +174,7 @@ fun TopRightPlayerControlsLandscape(
         onOpenPanel = onOpenPanel,
         viewModel = viewModel,
         activity = activity,
-        buttonSize = 45.dp,
+        buttonSize = buttonSize,
       )
     }
   }
@@ -195,6 +197,7 @@ fun BottomRightPlayerControlsLandscape(
   onOpenPanel: (Panels) -> Unit,
   viewModel: PlayerViewModel,
   activity: PlayerActivity,
+  buttonSize: Dp = 45.dp,
 ) {
   Row(
     verticalAlignment = Alignment.CenterVertically,
@@ -218,7 +221,7 @@ fun BottomRightPlayerControlsLandscape(
         onOpenPanel = onOpenPanel,
         viewModel = viewModel,
         activity = activity,
-        buttonSize = 45.dp,
+        buttonSize = buttonSize,
       )
     }
   }
@@ -241,6 +244,7 @@ fun BottomLeftPlayerControlsLandscape(
   onOpenPanel: (Panels) -> Unit,
   viewModel: PlayerViewModel,
   activity: PlayerActivity,
+  buttonSize: Dp = 45.dp,
 ) {
   Row(
     verticalAlignment = Alignment.CenterVertically,
@@ -264,7 +268,7 @@ fun BottomLeftPlayerControlsLandscape(
         onOpenPanel = onOpenPanel,
         viewModel = viewModel,
         activity = activity,
-        buttonSize = 45.dp,
+        buttonSize = buttonSize,
       )
     }
   }

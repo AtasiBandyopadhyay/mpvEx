@@ -64,6 +64,7 @@ import app.marlboroadvance.mpvex.ui.player.PlayerUpdates
 import app.marlboroadvance.mpvex.ui.player.PlayerViewModel
 import app.marlboroadvance.mpvex.ui.player.SingleActionGesture
 import app.marlboroadvance.mpvex.ui.theme.playerRippleConfiguration
+import app.marlboroadvance.mpvex.utils.tv.rememberIsAndroidTV
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -79,6 +80,13 @@ fun GestureHandler(
   interactionSource: MutableInteractionSource,
   modifier: Modifier = Modifier,
 ) {
+  // Android TV has no touchscreen — skip all gesture handling entirely.
+  // D-pad navigation is handled in PlayerActivity.dispatchKeyEvent instead.
+  val isTV = rememberIsAndroidTV()
+  if (isTV) {
+    Box(modifier = modifier.fillMaxSize())
+    return
+  }
   val playerPreferences = koinInject<PlayerPreferences>()
   val audioPreferences = koinInject<AudioPreferences>()
   val gesturePreferences = koinInject<GesturePreferences>()

@@ -571,39 +571,107 @@ class PlayerActivity :
   }
 
   override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-    // Handle D-pad events for TV navigation
+    val controlsVisible = viewModel.controlsShown.value
+    val controlsLocked = viewModel.areControlsLocked.value
+
+    // ── Only act on key-down events ──────────────────────────────────────
     if (event.action == KeyEvent.ACTION_DOWN) {
       when (event.keyCode) {
+
+        // ── D-pad directional keys ──────────────────────────────────────
         KeyEvent.KEYCODE_DPAD_CENTER,
-        KeyEvent.KEYCODE_ENTER,
-        KeyEvent.KEYCODE_DPAD_UP,
-        KeyEvent.KEYCODE_DPAD_DOWN,
-        KeyEvent.KEYCODE_DPAD_LEFT,
-        KeyEvent.KEYCODE_DPAD_RIGHT -> {
-          // If controls are hidden, show them and consume the event
-          if (!viewModel.controlsShown.value && !viewModel.areControlsLocked.value) {
+        KeyEvent.KEYCODE_ENTER -> {
+          if (!controlsVisible && !controlsLocked) {
             viewModel.showControls()
             return true
           }
-          // If controls are shown, let the focus system handle navigation
-          // prevent double tap seek when using dpad
-          if ((event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) && viewModel.controlsShown.value) {
-               // Let default focus handling work
-          } else if (!viewModel.controlsShown.value) {
-               // D-pad left/right for seeking when controls are hidden is handled by MPVLib via input.conf usually,
-               // but here we might want to intercept.
-               // For now, let's stick to showing controls on any D-pad press if they are hidden.
+          // If controls are already visible, let the Compose focus system
+          // handle the ENTER/CENTER as a click on the focused button.
+        }
+
+        KeyEvent.KEYCODE_DPAD_LEFT -> {
+          return if (!controlsVisible && !controlsLocked) {
+            // Seek backward 10 seconds when controls are hidden (TV remote UX)
+            MPVLib.command("seek", "-10", "relative")
+            viewModel.showControls()
+            true
+          } else {
+            // Controls are visible — let the focus system handle navigation
+            super.dispatchKeyEvent(event)
           }
         }
-        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
-        KeyEvent.KEYCODE_MEDIA_PLAY,
-        KeyEvent.KEYCODE_MEDIA_PAUSE -> {
+
+        KeyEvent.KEYCODE_DPAD_RIGHT -> {
+          return if (!controlsVisible && !controlsLocked) {
+            // Seek forward 10 seconds when controls are hidden (TV remote UX)
+            MPVLib.command("seek", "10", "relative")
+            viewModel.showControls()
+            true
+          } else {
+            // Controls are visible — let the focus system handle navigation
+            super.dispatchKeyEvent(event)
+          }
+        }
+
+        KeyEvent.KEYCODE_DPAD_UP,
+        KeyEvent.KEYCODE_DPAD_DOWN -> {
+          if (!controlsVisible && !controlsLocked) {
+            viewModel.showControls()
+            return true
+          }
+          // Controls visible — let focus system navigate between control rows
+        }
+
+        // ── Media keys — work even when controls are hidden ─────────────
+        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
           viewModel.pauseUnpause()
           viewModel.showControls()
           return true
         }
+
+        KeyEvent.KEYCODE_MEDIA_PLAY -> {
+          viewModel.unpause()
+          viewModel.showControls()
+          return true
+        }
+
+        KeyEvent.KEYCODE_MEDIA_PAUSE -> {
+          viewModel.pause()
+          viewModel.showControls()
+          return true
+        }
+
+        KeyEvent.KEYCODE_MEDIA_NEXT -> {
+          if (viewModel.hasNext()) {
+            viewModel.playNext()
+            viewModel.showControls()
+          }
+          return true
+        }
+
+        KeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
+          if (viewModel.hasPrevious()) {
+            viewModel.playPrevious()
+            viewModel.showControls()
+          }
+          return true
+        }
+
+        // ── Menu key — toggle controls visibility ────────────────────────
+        KeyEvent.KEYCODE_MENU -> {
+          if (controlsVisible) viewModel.hideControls() else viewModel.showControls()
+          return true
+        }
+
+        // ── Back key — handled by OnBackPressedCallback, but reset if controls shown ──
+        KeyEvent.KEYCODE_BACK -> {
+          // If controls are shown we want to hide them first rather than exit.
+          // The OnBackPressedCallback in setupBackPressHandler already does this,
+          // so just fall through to super.
+        }
       }
     }
+
     return super.dispatchKeyEvent(event)
   }
 

@@ -123,6 +123,8 @@
   <string name="pref_player_orientation_sensor_landscape">Sensor landscape</string>
   <string name="pref_player_save_position_on_quit">Save position on quit</string>
   <string name="pref_player_double_tap_seek_duration">Double tap seek duration</string>
+  <string name="pref_player_custom_skip_duration_title">Custom skip duration</string>
+  <string name="pref_player_custom_skip_duration_summary">Duration to skip forward on custom skip button</string>
   <string name="pref_player_seeking_title">Seeking</string>
   <string name="pref_player_close_after_eof">Close after the end of playback</string>
   <string name="pref_player_remember_brightness">Remember display brightness</string>
@@ -174,6 +176,9 @@
   <string name="pref_decoder_gpu_next_purple_screen_fix">If you experience purple screens, try to disable opengl-pbo in Advanced settings (mpv.conf):</string>
   <string name="pref_decoder_gpu_next_enable_anyway">Enable Anyway</string>
   <string name="pref_decoder_debanding_title">Debanding</string>
+  <string name="pref_decoder_vulkan_title">Use Vulkan</string>
+  <string name="pref_decoder_vulkan_summary">Enable Vulkan rendering on supported devices (may improve performance)</string>
+  <string name="pref_decoder_vulkan_not_supported">Not supported (requires Android 13+ with Vulkan 1.3)</string>
   <string name="pref_decoder_yuv420p_title">Use YUV420P pixel format</string>
   <string name="pref_decoder_yuv420p_summary">May fix black screens on some video codecs, can also improve performance at the cost of quality</string>
   <string name="pref_subtitles">Subtitles</string>

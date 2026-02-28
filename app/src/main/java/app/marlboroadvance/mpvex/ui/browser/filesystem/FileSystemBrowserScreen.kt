@@ -98,6 +98,7 @@ import app.marlboroadvance.mpvex.ui.browser.dialogs.FileOperationProgressDialog
 import app.marlboroadvance.mpvex.ui.browser.dialogs.FolderPickerDialog
 import app.marlboroadvance.mpvex.ui.browser.dialogs.RenameDialog
 import app.marlboroadvance.mpvex.ui.browser.dialogs.SortDialog
+import app.marlboroadvance.mpvex.ui.browser.dialogs.TranscriptionProgressDialog
 import app.marlboroadvance.mpvex.ui.browser.dialogs.ViewModeSelector
 import app.marlboroadvance.mpvex.ui.browser.dialogs.VisibilityToggle
 import app.marlboroadvance.mpvex.ui.browser.selection.rememberSelectionManager
@@ -211,6 +212,25 @@ fun FileSystemBrowserScreen(path: String? = null) {
   val progressDialogOpen = rememberSaveable { mutableStateOf(false) }
   val operationProgress by CopyPasteOps.operationProgress.collectAsState()
 
+  // Transcription state
+  val transcriptionDialogOpen = rememberSaveable { mutableStateOf(false) }
+  val transcriptionManager = koinInject<app.marlboroadvance.mpvex.stt.VideoTranscriptionManager>()
+  val transcriptionState by transcriptionManager.transcriptionState.collectAsState()
+  val transcriptionProgress by transcriptionManager.transcriptionProgress.collectAsState()
+  
+  // Check if STT model is available
+  val sttPreferences = koinInject<app.marlboroadvance.mpvex.preferences.SttPreferences>()
+  val selectedModelId by sttPreferences.selectedModelId.collectAsState()
+  val isSttModelAvailable = remember(selectedModelId) {
+    if (selectedModelId.isBlank()) {
+      false
+    } else {
+      // Check if model files exist
+      val modelDir = java.io.File(context.getExternalFilesDir(null), "stt_models/$selectedModelId")
+      modelDir.exists() && modelDir.isDirectory && modelDir.listFiles()?.isNotEmpty() == true
+    }
+  }
+
   // Bottom bar visibility state
   var showFloatingBottomBar by remember { mutableStateOf(false) }
   var showBottomNavigation by remember { mutableStateOf(true) }
@@ -242,6 +262,29 @@ fun FileSystemBrowserScreen(path: String? = null) {
     },
     onOperationComplete = { viewModel.refresh() },
   )
+
+  // Cleanup transcription manager on dispose
+  DisposableEffect(Unit) {
+    onDispose {
+      transcriptionManager.release()
+    }
+  }
+
+  // Listen for transcription completion to auto-dismiss dialog after delay
+  LaunchedEffect(transcriptionState) {
+    if (transcriptionState is app.marlboroadvance.mpvex.stt.VideoTranscriptionManager.TranscriptionState.Success ||
+        transcriptionState is app.marlboroadvance.mpvex.stt.VideoTranscriptionManager.TranscriptionState.Error ||
+        transcriptionState is app.marlboroadvance.mpvex.stt.VideoTranscriptionManager.TranscriptionState.Cancelled) {
+      // Auto-dismiss after 3 seconds on success
+      if (transcriptionState is app.marlboroadvance.mpvex.stt.VideoTranscriptionManager.TranscriptionState.Success) {
+        kotlinx.coroutines.delay(3000)
+        transcriptionDialogOpen.value = false
+        transcriptionManager.resetState()
+        // Clear selection after successful transcription
+        videoSelectionManager.clear()
+      }
+    }
+  }
 
   // Determine which selection manager is active
   val isInSelectionMode = folderSelectionManager.isInSelectionMode || videoSelectionManager.isInSelectionMode
@@ -848,6 +891,12 @@ fun FileSystemBrowserScreen(path: String? = null) {
       ),
       modifier = Modifier.align(Alignment.BottomCenter)
     ) {
+      // Check if we have only videos selected (single video for transcription)
+      val onlySingleVideoSelected = videoSelectionManager.isInSelectionMode &&
+                                    !folderSelectionManager.isInSelectionMode &&
+                                    videoSelectionManager.selectedCount == 1 &&
+                                    isSttModelAvailable
+      
       BrowserBottomBar(
         isSelectionMode = true,
         onCopyClick = {
@@ -861,7 +910,19 @@ fun FileSystemBrowserScreen(path: String? = null) {
         onRenameClick = { renameDialogOpen.value = true },
         onDeleteClick = { deleteDialogOpen.value = true },
         onAddToPlaylistClick = { addToPlaylistDialogOpen.value = true },
-        showRename = videoSelectionManager.isSingleSelection,
+        onTranscribeClick = {
+          // Start transcription for selected video
+          val selectedVideo = videoSelectionManager.getSelectedItems().firstOrNull()
+          if (selectedVideo != null) {
+            transcriptionDialogOpen.value = true
+            transcriptionManager.transcribeVideo(
+              videoUri = selectedVideo.uri,
+              videoName = selectedVideo.displayName
+            )
+          }
+        },
+        showRename = onlySingleVideoSelected,
+        showTranscribe = onlySingleVideoSelected,
         modifier = Modifier.padding(bottom = 0.dp) // Zero bottom padding - absolute bottom
       )
     }
@@ -976,6 +1037,20 @@ fun FileSystemBrowserScreen(path: String? = null) {
       onSuccess = {
         videoSelectionManager.clear()
         viewModel.refresh()
+      },
+    )
+
+    // Transcription Progress Dialog
+    TranscriptionProgressDialog(
+      isOpen = transcriptionDialogOpen.value,
+      state = transcriptionState,
+      progress = transcriptionProgress,
+      onCancel = {
+        transcriptionManager.cancelTranscription()
+      },
+      onDismiss = {
+        transcriptionDialogOpen.value = false
+        transcriptionManager.resetState()
       },
     )
   }

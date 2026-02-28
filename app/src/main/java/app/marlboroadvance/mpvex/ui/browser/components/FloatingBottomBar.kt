@@ -17,6 +17,7 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DriveFileRenameOutline
+import androidx.compose.material.icons.filled.Transcribe
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -40,12 +41,14 @@ fun BrowserBottomBar(
   onRenameClick: () -> Unit,
   onDeleteClick: () -> Unit,
   onAddToPlaylistClick: () -> Unit,
+  onTranscribeClick: () -> Unit = {},
   modifier: Modifier = Modifier,
   showCopy: Boolean = true,
   showMove: Boolean = true,
   showRename: Boolean = true,
   showDelete: Boolean = true,
   showAddToPlaylist: Boolean = true,
+  showTranscribe: Boolean = false,
 ) {
   AnimatedVisibility(
     visible = isSelectionMode,
@@ -112,12 +115,28 @@ fun BrowserBottomBar(
           colors = IconButtonDefaults.filledTonalIconButtonColors()
         ) {
           Icon(
-            Icons.AutoMirrored.Filled.PlaylistAdd, 
+            Icons.AutoMirrored.Filled.PlaylistAdd,
             contentDescription = "Add to Playlist",
             modifier = Modifier.size(24.dp)
           )
         }
-        
+
+        FilledTonalIconButton(
+          onClick = onTranscribeClick,
+          enabled = showTranscribe,
+          modifier = Modifier.size(50.dp),
+          colors = IconButtonDefaults.filledTonalIconButtonColors(
+            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+            contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+          )
+        ) {
+          Icon(
+            Icons.Filled.Transcribe,
+            contentDescription = "Transcribe",
+            modifier = Modifier.size(24.dp)
+          )
+        }
+
         FilledTonalIconButton(
           onClick = onDeleteClick,
           enabled = showDelete,
@@ -128,7 +147,7 @@ fun BrowserBottomBar(
           )
         ) {
           Icon(
-            Icons.Filled.Delete, 
+            Icons.Filled.Delete,
             contentDescription = "Delete",
             modifier = Modifier.size(24.dp)
           )

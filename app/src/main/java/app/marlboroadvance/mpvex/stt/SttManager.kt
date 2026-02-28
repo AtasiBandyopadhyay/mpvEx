@@ -5,6 +5,7 @@ import android.util.Log
 import app.marlboroadvance.mpvex.preferences.SttPreferences
 import com.k2fsa.sherpa.onnx.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -48,6 +49,15 @@ class SttManager(
             val modelDir = File(context.getExternalFilesDir(null), "stt_models/$modelId")
             if (!modelDir.exists() || !modelDir.isDirectory) {
                 Log.e("SttManager", "Model directory does not exist: $modelDir")
+                recognizer = null
+                currentModelId = null
+                return@withLock InitResult(false, "Model files not found. Please re-download the model.")
+            }
+
+            // Additional check: verify model directory has files and isn't empty
+            val files = modelDir.listFiles()
+            if (files.isNullOrEmpty()) {
+                Log.e("SttManager", "Model directory is empty: $modelDir")
                 recognizer = null
                 currentModelId = null
                 return@withLock InitResult(false, "Model files not found. Please re-download the model.")
@@ -319,43 +329,63 @@ class SttManager(
         chunkSizeSeconds: Int = 15,
         onProgress: (Float) -> Unit = {}
     ): List<SrtSubtitle> = withContext(Dispatchers.Default) {
+        // Safety check for audio size - prevent excessive memory usage
+        val MAX_AUDIO_SAMPLES = 16000 * 60 * 120 // 120 minutes at 16kHz
+        if (audioData.size > MAX_AUDIO_SAMPLES) {
+            Log.e("SttManager", "Audio data too large: ${audioData.size} samples")
+            return@withContext emptyList()
+        }
+
         val initResult = initRecognizer()
         if (!initResult.success) {
             Log.e("SttManager", "Recognizer initialization failed: ${initResult.error}")
             return@withContext emptyList()
         }
-        
+
         if (audioData.isEmpty()) {
             Log.e("SttManager", "Audio data is empty")
             return@withContext emptyList()
         }
-        
+
         // Validate audio data
         val maxAmplitude = audioData.maxOfOrNull { kotlin.math.abs(it) } ?: 0f
         if (maxAmplitude < 0.001f) {
             Log.e("SttManager", "Audio is silent or too quiet")
             return@withContext emptyList()
         }
-        
+
         mutex.withLock {
-            val rec = recognizer 
+            val rec = recognizer
                 ?: return@withContext emptyList()
-            
+
             // Additional safety: verify recognizer is still valid by checking internal state
             // This helps prevent crashes if the model was corrupted between init and use
             val samplesPerChunk = chunkSizeSeconds * sampleRate
             val totalChunks = (audioData.size + samplesPerChunk - 1) / samplesPerChunk
             val subtitles = mutableListOf<SrtSubtitle>()
-            
+
+            // Limit chunks to prevent excessive processing
+            val MAX_CHUNKS = 500
+            if (totalChunks > MAX_CHUNKS) {
+                Log.e("SttManager", "Too many chunks: $totalChunks (max $MAX_CHUNKS)")
+                return@withContext emptyList()
+            }
+
             Log.d("SttManager", "Starting transcription: ${audioData.size} samples, $totalChunks chunks")
-            
+
             for (i in 0 until totalChunks) {
+                // Check if coroutine is still active
+                if (!isActive) {
+                    Log.d("SttManager", "Transcription cancelled")
+                    return@withContext subtitles
+                }
+
                 val startSample = i * samplesPerChunk
                 val endSample = minOf((i + 1) * samplesPerChunk, audioData.size)
                 if (startSample >= audioData.size) break
-                
+
                 val chunk = audioData.sliceArray(startSample until endSample)
-                
+
                 // Skip silent chunks (optimization)
                 val chunkMax = chunk.maxOfOrNull { kotlin.math.abs(it) } ?: 0f
                 if (chunkMax < 0.005f) {
@@ -363,47 +393,67 @@ class SttManager(
                     onProgress((i + 1).toFloat() / totalChunks)
                     continue
                 }
-                
+
                 var stream: OfflineStream? = null
-                try {
-                    stream = rec.createStream()
-                    stream.acceptWaveform(chunk, sampleRate)
-                    rec.decode(stream)
-                    
-                    val result = rec.getResult(stream)
-                    Log.d("SttManager", "Chunk ${i+1}/$totalChunks result: '${result.text.take(100)}'")
-                    
-                    if (result.text.isNotBlank()) {
-                        subtitles.add(
-                            SrtSubtitle(
-                                index = subtitles.size + 1,
-                                startTime = startSample.toFloat() / sampleRate,
-                                endTime = endSample.toFloat() / sampleRate,
-                                text = result.text.trim()
+                var retryCount = 0
+                val maxRetries = 2
+
+                while (retryCount < maxRetries) {
+                    try {
+                        stream = rec.createStream()
+                        stream.acceptWaveform(chunk, sampleRate)
+                        rec.decode(stream)
+
+                        val result = rec.getResult(stream)
+                        Log.d("SttManager", "Chunk ${i+1}/$totalChunks result: '${result.text.take(100)}'")
+
+                        if (result.text.isNotBlank()) {
+                            subtitles.add(
+                                SrtSubtitle(
+                                    index = subtitles.size + 1,
+                                    startTime = startSample.toFloat() / sampleRate,
+                                    endTime = endSample.toFloat() / sampleRate,
+                                    text = result.text.trim()
+                                )
                             )
-                        )
+                        }
+                        break // Success, exit retry loop
+                    } catch (e: Exception) {
+                        Log.e("SttManager", "Error transcribing chunk ${i+1} (attempt ${retryCount + 1}): ${e.message}")
+                        retryCount++
+                        if (retryCount >= maxRetries) {
+                            // Skip this chunk after max retries
+                            break
+                        }
+                        // Small delay before retry
+                        kotlinx.coroutines.delay(50)
+                    } catch (e: Error) {
+                        // Catch native errors during transcription
+                        Log.e("SttManager", "Native error transcribing chunk ${i+1}: ${e.message}")
+                        // If we get a native error, the recognizer might be in bad state
+                        // Clear it so it will be re-initialized on next use
+                        try {
+                            recognizer?.release()
+                        } catch (_: Exception) {}
+                        recognizer = null
+                        currentModelId = null
+                        // Return what we have so far
+                        return@withContext subtitles
+                    } finally {
+                        try {
+                            stream?.release()
+                        } catch (_: Exception) {}
                     }
-                } catch (e: Exception) {
-                    Log.e("SttManager", "Error transcribing chunk ${i+1}: ${e.message}")
-                } catch (e: Error) {
-                    // Catch native errors during transcription
-                    Log.e("SttManager", "Native error transcribing chunk ${i+1}: ${e.message}")
-                    // If we get a native error, the recognizer might be in bad state
-                    // Clear it so it will be re-initialized on next use
-                    try {
-                        recognizer?.release()
-                    } catch (_: Exception) {}
-                    recognizer = null
-                    currentModelId = null
-                } finally {
-                    try {
-                        stream?.release()
-                    } catch (_: Exception) {}
                 }
-                
+
                 onProgress((i + 1).toFloat() / totalChunks)
+
+                // Small yield to prevent blocking
+                if (i % 10 == 0) {
+                    kotlinx.coroutines.yield()
+                }
             }
-            
+
             Log.d("SttManager", "Transcription complete: ${subtitles.size} subtitles generated")
             subtitles
         }

@@ -24,17 +24,36 @@ class AudioExtractor(private val context: Context) {
     }
 
     /**
+     * Maximum audio duration to process (in minutes). Longer videos will be truncated.
+     * This prevents memory issues and excessive processing time.
+     */
+    private val MAX_AUDIO_DURATION_MINUTES = 120
+
+    /**
+     * Maximum memory buffer size (in samples) - approximately 5 minutes at 16kHz
+     */
+    private val MAX_BUFFER_SIZE = 16000 * 60 * 5
+
+    /**
      * Extract audio from video file.
      * For file:// URIs, copies to temp location first to avoid MPV file lock.
      * For content:// URIs, uses MediaExtractor directly.
      */
     suspend fun extractAudio(videoUri: Uri): AudioExtractionResult = withContext(Dispatchers.IO) {
         Log.d("AudioExtractor", "Starting audio extraction from: $videoUri")
-        
-        when (videoUri.scheme) {
-            "file" -> extractFromFile(videoUri)
-            "content" -> extractWithMediaExtractor(videoUri)
-            else -> AudioExtractionResult(floatArrayOf(), 16000, 0, "Unsupported URI scheme: ${videoUri.scheme}")
+
+        try {
+            when (videoUri.scheme) {
+                "file" -> extractFromFile(videoUri)
+                "content" -> extractWithMediaExtractor(videoUri)
+                else -> AudioExtractionResult(floatArrayOf(), 16000, 0, "Unsupported URI scheme: ${videoUri.scheme}")
+            }
+        } catch (e: OutOfMemoryError) {
+            Log.e("AudioExtractor", "Out of memory during extraction", e)
+            AudioExtractionResult(floatArrayOf(), 16000, 0, "Video is too large to process. Try a shorter video.")
+        } catch (e: Exception) {
+            Log.e("AudioExtractor", "Unexpected error during extraction", e)
+            AudioExtractionResult(floatArrayOf(), 16000, 0, "Failed to extract audio: ${e.message}")
         }
     }
 
@@ -70,17 +89,24 @@ class AudioExtractor(private val context: Context) {
     }
 
     /**
-     * Extract audio using Android MediaExtractor
+     * Extract audio using Android MediaExtractor with robust error handling
      */
     private fun extractWithMediaExtractor(videoUri: Uri): AudioExtractionResult {
         Log.d("AudioExtractor", "Using MediaExtractor for: $videoUri")
-        
+
         val extractor = MediaExtractor()
+        var codec: MediaCodec? = null
+
         try {
             extractor.setDataSource(context, videoUri, null)
         } catch (e: Exception) {
             Log.e("AudioExtractor", "Failed to set data source: ${e.message}")
+            extractor.release()
             return AudioExtractionResult(floatArrayOf(), 16000, 0, "Cannot access video: ${e.message}")
+        } catch (e: Error) {
+            Log.e("AudioExtractor", "Native error setting data source: ${e.message}")
+            extractor.release()
+            return AudioExtractionResult(floatArrayOf(), 16000, 0, "Cannot access video file format")
         }
 
         // Log all tracks for debugging
@@ -102,35 +128,74 @@ class AudioExtractor(private val context: Context) {
         val mime = format.getString(MediaFormat.KEY_MIME) ?: ""
         val sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
         val channelCount = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
-        
-        Log.d("AudioExtractor", "Audio format: $mime, SampleRate: $sampleRate, Channels: $channelCount")
 
-        val codec = try {
+        // Get duration if available
+        val durationUs = if (format.containsKey(MediaFormat.KEY_DURATION)) {
+            format.getLong(MediaFormat.KEY_DURATION)
+        } else 0L
+
+        // Check if video is too long
+        val durationMinutes = durationUs / (1000L * 1000L * 60L)
+        if (durationMinutes > MAX_AUDIO_DURATION_MINUTES) {
+            extractor.release()
+            return AudioExtractionResult(floatArrayOf(), 16000, 0,
+                "Video is too long (${durationMinutes} minutes). Maximum supported is ${MAX_AUDIO_DURATION_MINUTES} minutes.")
+        }
+
+        Log.d("AudioExtractor", "Audio format: $mime, SampleRate: $sampleRate, Channels: $channelCount, Duration: ${durationMinutes}min")
+
+        codec = try {
             MediaCodec.createDecoderByType(mime)
         } catch (e: Exception) {
             Log.e("AudioExtractor", "Failed to create decoder for $mime: ${e.message}")
             extractor.release()
             return AudioExtractionResult(floatArrayOf(), 16000, 0, "Failed to create audio decoder: ${e.message}")
+        } catch (e: Error) {
+            Log.e("AudioExtractor", "Native error creating decoder: ${e.message}")
+            extractor.release()
+            return AudioExtractionResult(floatArrayOf(), 16000, 0, "Unsupported audio codec")
         }
-        
-        codec.configure(format, null, null, 0)
-        codec.start()
+
+        try {
+            codec.configure(format, null, null, 0)
+            codec.start()
+        } catch (e: Exception) {
+            Log.e("AudioExtractor", "Failed to configure/start codec: ${e.message}")
+            codec.release()
+            extractor.release()
+            return AudioExtractionResult(floatArrayOf(), 16000, 0, "Failed to initialize audio decoder")
+        }
 
         val info = MediaCodec.BufferInfo()
         val allAudio = mutableListOf<FloatArray>()
         var isExtractorDone = false
         var isDecoderDone = false
         var decodeError: String? = null
+        var totalSamplesProcessed = 0
 
         try {
             while (!isDecoderDone) {
+                // Check memory usage periodically
+                if (totalSamplesProcessed > MAX_BUFFER_SIZE) {
+                    decodeError = "Audio is too large to process. Try a shorter video."
+                    break
+                }
+
                 // Feed input buffers
                 if (!isExtractorDone) {
-                    val inputBufferIndex = codec.dequeueInputBuffer(10000)
+                    val inputBufferIndex = try {
+                        codec.dequeueInputBuffer(10000)
+                    } catch (e: Exception) {
+                        -1
+                    }
                     if (inputBufferIndex >= 0) {
                         val inputBuffer = codec.getInputBuffer(inputBufferIndex)
                         if (inputBuffer != null) {
-                            val sampleSize = extractor.readSampleData(inputBuffer, 0)
+                            val sampleSize = try {
+                                extractor.readSampleData(inputBuffer, 0)
+                            } catch (e: Exception) {
+                                -1
+                            }
                             if (sampleSize < 0) {
                                 codec.queueInputBuffer(inputBufferIndex, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                                 isExtractorDone = true
@@ -143,7 +208,12 @@ class AudioExtractor(private val context: Context) {
                 }
 
                 // Drain output buffers
-                val outputBufferIndex = codec.dequeueOutputBuffer(info, 10000)
+                val outputBufferIndex = try {
+                    codec.dequeueOutputBuffer(info, 10000)
+                } catch (e: Exception) {
+                    MediaCodec.INFO_TRY_AGAIN_LATER
+                }
+
                 when {
                     outputBufferIndex >= 0 -> {
                         val outputBuffer = codec.getOutputBuffer(outputBufferIndex)
@@ -155,42 +225,64 @@ class AudioExtractor(private val context: Context) {
                                 AudioFormat.ENCODING_PCM_16BIT
                             }
 
-                            val floatData = when (encoding) {
-                                AudioFormat.ENCODING_PCM_FLOAT -> {
-                                    val pcmData = FloatArray(info.size / 4)
-                                    outputBuffer.order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(pcmData)
-                                    processFloatPcm(pcmData, sampleRate, channelCount)
+                            val floatData = try {
+                                when (encoding) {
+                                    AudioFormat.ENCODING_PCM_FLOAT -> {
+                                        val pcmData = FloatArray(info.size / 4)
+                                        outputBuffer.order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(pcmData)
+                                        processFloatPcm(pcmData, sampleRate, channelCount)
+                                    }
+                                    else -> {
+                                        val pcmData = ShortArray(info.size / 2)
+                                        outputBuffer.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(pcmData)
+                                        processPcm(pcmData, sampleRate, channelCount)
+                                    }
                                 }
-                                else -> {
-                                    val pcmData = ShortArray(info.size / 2)
-                                    outputBuffer.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(pcmData)
-                                    processPcm(pcmData, sampleRate, channelCount)
-                                }
+                            } catch (e: Exception) {
+                                Log.e("AudioExtractor", "Error processing audio buffer: ${e.message}")
+                                FloatArray(0)
                             }
-                            
+
                             if (floatData.isNotEmpty()) {
                                 allAudio.add(floatData)
+                                totalSamplesProcessed += floatData.size
                             }
                         }
 
-                        codec.releaseOutputBuffer(outputBufferIndex, false)
+                        try {
+                            codec.releaseOutputBuffer(outputBufferIndex, false)
+                        } catch (e: Exception) {
+                            Log.e("AudioExtractor", "Error releasing output buffer: ${e.message}")
+                        }
+
                         if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
                             isDecoderDone = true
                         }
                     }
                     outputBufferIndex == MediaCodec.INFO_TRY_AGAIN_LATER -> {
-                        if (isExtractorDone) Thread.sleep(10)
+                        if (isExtractorDone) {
+                            // Give decoder time to finish
+                            Thread.sleep(10)
+                        }
                     }
                 }
             }
         } catch (e: Exception) {
+            Log.e("AudioExtractor", "Error during decoding: ${e.message}", e)
             decodeError = "Decoding error: ${e.message}"
+        } catch (e: Error) {
+            Log.e("AudioExtractor", "Native error during decoding: ${e.message}")
+            decodeError = "Native decoding error"
         } finally {
             try {
                 codec.stop()
+            } catch (e: Exception) {}
+            try {
                 codec.release()
             } catch (e: Exception) {}
-            extractor.release()
+            try {
+                extractor.release()
+            } catch (e: Exception) {}
         }
 
         if (decodeError != null) {
@@ -202,20 +294,21 @@ class AudioExtractor(private val context: Context) {
             return AudioExtractionResult(floatArrayOf(), 16000, 0, "No audio data extracted")
         }
 
+        // Combine audio chunks efficiently
         val result = FloatArray(totalSize)
         var offset = 0
         for (chunk in allAudio) {
             System.arraycopy(chunk, 0, result, offset, chunk.size)
             offset += chunk.size
         }
-        
+
         val maxAbs = result.maxOfOrNull { kotlin.math.abs(it) } ?: 0f
         val durationMs = (result.size * 1000L) / 16000
-        
+
         if (maxAbs < 0.001f) {
             return AudioExtractionResult(result, 16000, durationMs, "Audio appears to be silent")
         }
-        
+
         return AudioExtractionResult(result, 16000, durationMs)
     }
 

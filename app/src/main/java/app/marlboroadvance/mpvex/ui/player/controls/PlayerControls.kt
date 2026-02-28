@@ -687,7 +687,7 @@ fun PlayerControls(
             visible = areButtonsVisible && isPortrait,
             enter = fadeIn(),
             exit = fadeOut(),
-            modifier = Modifier.constrainAs(customButtonsPortraitRef) {
+            modifier = Modifier.constrainAs(customPortraitButtonsRef) {
                 start.linkTo(parent.start, spacing.large)
                 end.linkTo(parent.end, spacing.large)
                 bottom.linkTo(seekbar.top, spacing.medium)

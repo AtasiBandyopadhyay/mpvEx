@@ -17,8 +17,11 @@ okhttp = "5.3.0"
 sardineAndroid = "0.8"
 reorderable = "3.0.0"
 coil = "3.3.0"
+usherpa = "8.2.0"
+commons-compress = "1.26.1"
 
 [libraries]
+sherpa-onnx = { group = "com.bihe0832.android", name = "lib-sherpa-onnx", version.ref = "usherpa" }
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
 commons-net = { module = "commons-net:commons-net", version.ref = "commonsNet" }
@@ -74,6 +77,7 @@ reorderable = { module = "sh.calvin.reorderable:reorderable", version.ref = "reo
 
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 coil-core = { module = "io.coil-kt.coil3:coil", version.ref = "coil" }
+commons-compress = { group = "org.apache.commons", name = "commons-compress", version.ref = "commons-compress" }
 
 [bundles]
 koin = ["koin-core", "koin-android", "koin-compose", "koin-viewmodel"]

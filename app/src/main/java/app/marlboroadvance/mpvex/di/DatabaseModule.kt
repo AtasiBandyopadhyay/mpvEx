@@ -480,6 +480,11 @@ val DatabaseModule =
     }
 
     singleOf(::PlaybackStateRepositoryImpl).bind(PlaybackStateRepository::class)
+    
+    single { get<MpvExDatabase>().videoDataDao() }
+    single { get<MpvExDatabase>().videoMetadataDao() }
+    single { get<MpvExDatabase>().recentlyPlayedDao() }
+    single { get<MpvExDatabase>().playlistDao() }
 
     single<RecentlyPlayedRepository> {
       RecentlyPlayedRepositoryImpl(get<MpvExDatabase>().recentlyPlayedDao())

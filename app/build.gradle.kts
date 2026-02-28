@@ -161,6 +161,7 @@ room {
 }
 
 dependencies {
+  implementation(libs.sherpa.onnx)
   implementation(libs.androidx.activity.compose)
   implementation(platform(libs.androidx.compose.bom))
   implementation(libs.androidx.ui)
@@ -216,6 +217,7 @@ dependencies {
 
   implementation(libs.coil.core)
   implementation(libs.coil.compose)
+  implementation(libs.commons.compress)
 }
 
 fun getCommitCount(): String = runCommand("git rev-list --count HEAD") ?: "0"

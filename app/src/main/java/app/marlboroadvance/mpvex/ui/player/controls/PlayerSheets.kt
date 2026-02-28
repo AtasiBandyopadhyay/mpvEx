@@ -125,6 +125,9 @@ fun PlayerSheets(
           )
       }
 
+      val isGeneratingStt by viewModel.isGeneratingStt.composeCollectAsState()
+      val sttProgress by viewModel.sttProgress.composeCollectAsState()
+
       SubtitlesSheet(
         tracks = subtitles.toImmutableList(),
         onToggleSubtitle = onToggleSubtitle,
@@ -134,6 +137,9 @@ fun PlayerSheets(
         onOpenSubtitleSettings = { onOpenPanel(Panels.SubtitleSettings) },
         onOpenSubtitleDelay = { onOpenPanel(Panels.SubtitleDelay) },
         onOpenOnlineSearch = { onShowSheet(Sheets.OnlineSubtitleSearch) },
+        onAutoGenerate = viewModel::generateAutoSubtitles,
+        isGeneratingStatus = isGeneratingStt,
+        generationProgress = sttProgress,
         onDismissRequest = onDismissRequest
       )
     }

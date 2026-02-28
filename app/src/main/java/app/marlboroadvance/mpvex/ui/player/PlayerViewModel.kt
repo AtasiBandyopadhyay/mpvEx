@@ -50,10 +50,14 @@ import kotlinx.serialization.json.Json
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import app.marlboroadvance.mpvex.ui.preferences.CustomButton
+import app.marlboroadvance.mpvex.preferences.AdvancedPreferences
+import app.marlboroadvance.mpvex.preferences.SttPreferences
+import app.marlboroadvance.mpvex.stt.AudioExtractor
+import app.marlboroadvance.mpvex.stt.SrtSubtitle
+import app.marlboroadvance.mpvex.stt.SttManager
 import java.io.File
 import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
-import app.marlboroadvance.mpvex.preferences.AdvancedPreferences
 import kotlin.properties.ReadOnlyProperty
 import kotlin.reflect.KProperty
 
@@ -92,6 +96,19 @@ class PlayerViewModel(
   private val json: Json by inject()
   private val playbackStateDao: app.marlboroadvance.mpvex.database.dao.PlaybackStateDao by inject()
   private val wyzieRepository: WyzieSearchRepository by inject()
+  private val sttPreferences: SttPreferences by inject()
+  private val sttManager: SttManager by inject()
+  private val audioExtractor: AudioExtractor by inject()
+
+  // STT State
+  private val _isGeneratingStt = MutableStateFlow(false)
+  val isGeneratingStt: StateFlow<Boolean> = _isGeneratingStt.asStateFlow()
+
+  private val _sttProgress = MutableStateFlow(0f)
+  val sttProgress: StateFlow<Float> = _sttProgress.asStateFlow()
+
+  private val _sttError = MutableStateFlow<String?>(null)
+  val sttError: StateFlow<String?> = _sttError.asStateFlow()
 
   // Playlist items for the playlist sheet
   private val _playlistItems = kotlinx.coroutines.flow.MutableStateFlow<List<app.marlboroadvance.mpvex.ui.player.controls.components.sheets.PlaylistItem>>(emptyList())
@@ -1823,6 +1840,126 @@ class PlayerViewModel(
     return if (h > 0) String.format("%d:%02d:%02d", h, m, s) else String.format("%02d:%02d", m, s)
   }
 
+  // ==================== STT Subtitle Generation ====================
+
+  fun generateAutoSubtitles() {
+    val path = MPVLib.getPropertyString("path")
+    if (path.isNullOrBlank()) {
+      showToast("Error: No video loaded")
+      return
+    }
+    
+    // Validate and create URI with proper scheme handling
+    val currentUri = when {
+      path.startsWith("/") -> Uri.fromFile(java.io.File(path))
+      path.startsWith("file://") -> Uri.parse(path)
+      path.startsWith("content://") -> Uri.parse(path)
+      path.startsWith("http://") || path.startsWith("https://") -> {
+        showToast("STT is not supported for network streams. Download the video first.")
+        return
+      }
+      else -> {
+        // Try to parse as URI, fallback to file if no scheme
+        try {
+          val uri = Uri.parse(path)
+          if (uri.scheme == null) {
+            Uri.fromFile(java.io.File(path))
+          } else {
+            uri
+          }
+        } catch (e: Exception) {
+          showToast("Error: Unsupported video path format")
+          return
+        }
+      }
+    }
+    
+    // Validate URI scheme is supported
+    val supportedSchemes = setOf("file", "content")
+    if (currentUri.scheme !in supportedSchemes) {
+      Log.e("PlayerViewModel", "Unsupported URI scheme for STT: ${currentUri.scheme}")
+      showToast("STT is only supported for local files. Scheme: ${currentUri.scheme}")
+      return
+    }
+    
+    val videoFileName = getFileName(currentUri)
+    val baseName = videoFileName.substringBeforeLast('.')
+
+    viewModelScope.launch {
+      _isGeneratingStt.value = true
+      _sttProgress.value = 0f
+      _sttError.value = null
+
+      try {
+        // 0. Pause playback to free up resources and avoid MPV crash
+        MPVLib.setPropertyBoolean("pause", true)
+        delay(500) // Give MPV a moment to settle
+
+        // 1. Extract Audio
+        _sttProgress.value = 0.05f
+        val extractionResult = audioExtractor.extractAudio(currentUri)
+        
+        if (!extractionResult.isSuccess) {
+          throw Exception(extractionResult.error ?: "Failed to extract audio")
+        }
+        
+        val audioData = extractionResult.audioData
+        if (audioData.isEmpty()) {
+          throw Exception("No audio data extracted from video")
+        }
+        
+        Log.d("PlayerViewModel", "Audio extracted: ${audioData.size} samples, ${extractionResult.durationMs}ms")
+        _sttProgress.value = 0.15f
+
+        // 2. Transcribe
+        val subs = sttManager.transcribeFullAudio(audioData) { progress ->
+          _sttProgress.value = 0.15f + (progress * 0.75f) // Mapping 0-1 to 0.15-0.9
+        }
+
+        if (subs.isEmpty()) {
+          throw Exception("No speech detected in the audio. Try a different video or check audio quality.")
+        }
+
+        // 3. Format to SRT
+        val srtContent = sttManager.formatToSrt(subs)
+
+        // 4. Determine Save Path
+        val saveFolder = subtitlesPreferences.subtitleSaveFolder.get()
+        val destFile = if (saveFolder.isNotBlank() && currentUri.scheme != "file") {
+            // If we have a preferred folder and it's not a local file, save there
+            File(host.context.getExternalFilesDir(null), "subtitles/$baseName.auto.srt")
+        } else if (currentUri.scheme == "file") {
+            // Local file: save next to it
+            val file = File(currentUri.path!!)
+            File(file.parentFile, "$baseName.auto.srt")
+        } else {
+            // Fallback
+            File(host.context.getExternalFilesDir(null), "subtitles/$baseName.auto.srt")
+        }
+
+        // 5. Save File
+        destFile.parentFile?.mkdirs()
+        destFile.writeText(srtContent)
+
+        // 6. Load into Player
+        withContext(Dispatchers.Main) {
+          addSubtitle(destFile.toUri(), select = true, silent = false)
+          _sttProgress.value = 1.0f
+          showToast("Subtitles generated successfully (${subs.size} lines)")
+        }
+
+      } catch (e: Exception) {
+        Log.e("PlayerViewModel", "STT Generation failed: ${e.message}", e)
+        _sttError.value = e.message
+        withContext(Dispatchers.Main) {
+            showToast("STT Error: ${e.message}")
+        }
+      } finally {
+        _isGeneratingStt.value = false
+      }
+    }
+  }
+
   // ==================== Mirroring ====================
 
   fun toggleMirroring() {
@@ -1856,6 +1993,19 @@ class PlayerViewModel(
 
   fun showToast(message: String) {
     Toast.makeText(host.context, message, Toast.LENGTH_SHORT).show()
+  }
+
+  private fun getFileName(uri: Uri): String {
+    return when (uri.scheme) {
+      "content" -> {
+        host.context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+          val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+          if (nameIndex != -1 && cursor.moveToFirst()) cursor.getString(nameIndex) else null
+        }
+      }
+      "file" -> uri.lastPathSegment
+      else -> uri.toString().substringAfterLast('/')
+    } ?: "video.mp4"
   }
 }
 

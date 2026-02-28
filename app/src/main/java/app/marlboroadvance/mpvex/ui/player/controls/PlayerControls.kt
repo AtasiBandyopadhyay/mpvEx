@@ -17,7 +17,6 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.combinedClickable
@@ -43,8 +42,15 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Surface
+import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.Lock
@@ -192,6 +198,9 @@ fun PlayerControls(
   val abLoopA by viewModel.abLoopA.collectAsState()
   val abLoopB by viewModel.abLoopB.collectAsState()
 
+  val isGeneratingStt by viewModel.isGeneratingStt.collectAsState()
+  val sttProgress by viewModel.sttProgress.collectAsState()
+
   val onOpenSheet: (Sheets) -> Unit = {
     viewModel.sheetShown.update { _ -> it }
     if (it == Sheets.None) {
@@ -294,6 +303,7 @@ fun PlayerControls(
         val seekbar = createRef()
         val (playerUpdates) = createRefs()
         val (customLeftButtonsRef, customRightButtonsRef, customPortraitButtonsRef) = createRefs()
+        val sttProgressRef = createRef()
 
         val isBrightnessSliderShown by viewModel.isBrightnessSliderShown.collectAsState()
         val isVolumeSliderShown by viewModel.isVolumeSliderShown.collectAsState()
@@ -1383,6 +1393,46 @@ fun PlayerControls(
           )
         }
 
+        // STT Progress Overlay
+        AnimatedVisibility(
+          visible = isGeneratingStt,
+          enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
+          exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+          modifier = Modifier.constrainAs(sttProgressRef) {
+            bottom.linkTo(seekbar.top, spacing.medium)
+            start.linkTo(parent.start, spacing.larger)
+            end.linkTo(parent.end, spacing.larger)
+            width = Dimension.preferredWrapContent
+          }
+        ) {
+          Surface(
+            color = MaterialTheme.colorScheme.surfaceColorAtElevation(8.dp).copy(alpha = 0.9f),
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
+          ) {
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp).width(240.dp)) {
+              Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                  imageVector = Icons.Default.FastForward, // Using FastForward as placeholder for AutoMode if missing
+                  contentDescription = null,
+                  tint = MaterialTheme.colorScheme.primary,
+                  modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text("Transcribing Audio...", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                Text("${(sttProgress * 100).toInt()}%", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+              }
+              Spacer(Modifier.height(8.dp))
+              LinearProgressIndicator(
+                progress = { sttProgress },
+                modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
+              )
+            }
+          }
+        }
       }
     }
 

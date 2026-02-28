@@ -355,6 +355,21 @@ object SubtitlesPreferencesScreen : Screen {
             }
           }
 
+          // === STT SUBTITLE SECTION ===
+          item {
+            PreferenceSectionHeader(title = "STT Subtitle Generation")
+          }
+          
+          item {
+            PreferenceCard {
+              Preference(
+                title = { Text("Model Management") },
+                summary = { Text("Download and select on-device STT models") },
+                onClick = { backstack.add(SttPreferencesScreen) }
+              )
+            }
+          }
+
           // === ONLINE SUBTITLE SECTION ===
           item {
             PreferenceSectionHeader(title = "Subtitle Search")

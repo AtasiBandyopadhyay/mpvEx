@@ -33,6 +33,9 @@ fun SubtitlesSheet(
   onOpenSubtitleDelay: () -> Unit,
   onRemoveSubtitle: (Int) -> Unit,
   onOpenOnlineSearch: () -> Unit,
+  onAutoGenerate: () -> Unit,
+  isGeneratingStatus: Boolean,
+  generationProgress: Float,
   onDismissRequest: () -> Unit,
   modifier: Modifier = Modifier
 ) {
@@ -63,6 +66,12 @@ fun SubtitlesSheet(
         stringResource(R.string.player_sheets_add_ext_sub),
         onAddSubtitle,
         actions = {
+          IconButton(
+            onClick = onAutoGenerate,
+            enabled = !isGeneratingStatus
+          ) {
+            Icon(Icons.Default.AutoMode, contentDescription = "Auto Generate Subtitles")
+          }
           IconButton(onClick = onOpenOnlineSearch) {
             Icon(Icons.Default.Search, null)
           }
@@ -74,6 +83,21 @@ fun SubtitlesSheet(
           }
         },
       )
+      
+      if (isGeneratingStatus) {
+          LinearProgressIndicator(
+              progress = { generationProgress },
+              modifier = Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.spacing.medium),
+              color = MaterialTheme.colorScheme.primary,
+              trackColor = MaterialTheme.colorScheme.surfaceVariant
+          )
+          Text(
+              text = "Generating local subtitles... ${(generationProgress * 100).toInt()}%",
+              style = MaterialTheme.typography.labelSmall,
+              modifier = Modifier.padding(horizontal = MaterialTheme.spacing.medium, vertical = 4.dp),
+              color = MaterialTheme.colorScheme.primary
+          )
+      }
     },
     track = { item ->
       when (item) {

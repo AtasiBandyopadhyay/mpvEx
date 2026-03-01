@@ -31,18 +31,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.SolidColor
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import app.marlboroadvance.mpvex.preferences.AdvancedPreferences
 import app.marlboroadvance.mpvex.preferences.preference.collectAsState
 import app.marlboroadvance.mpvex.presentation.Screen
+import app.marlboroadvance.mpvex.ui.components.SoraCodeEditor
 import app.marlboroadvance.mpvex.ui.utils.LocalBackStack
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -72,6 +71,12 @@ data class ConfigEditorScreen(
     val backStack    = LocalBackStack.current
     val preferences  = koinInject<AdvancedPreferences>()
     val scope        = rememberCoroutineScope()
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    BackHandler {
+      keyboardController?.hide()
+      backStack.removeLastOrNull()
+    }
 
     val (fileName, initialValue) = when (configType) {
       ConfigType.MPV_CONF   -> "mpv.conf"   to preferences.mpvConf.get()
@@ -81,6 +86,8 @@ data class ConfigEditorScreen(
       ConfigType.MPV_CONF   -> "Edit mpv.conf"
       ConfigType.INPUT_CONF -> "Edit input.conf"
     }
+    // File extension used by SoraCodeEditor (plain conf — no Lua grammar)
+    val fileExt = "conf"
 
     var configText       by remember { mutableStateOf(initialValue) }
     var hasUnsavedChanges by remember { mutableStateOf(false) }
@@ -105,6 +112,7 @@ data class ConfigEditorScreen(
     }
 
     fun saveConfig() {
+      keyboardController?.hide()
       scope.launch(Dispatchers.IO) {
         try {
           when (configType) {
@@ -171,7 +179,10 @@ data class ConfigEditorScreen(
           }
         },
         navigationIcon = {
-          IconButton(onClick = backStack::removeLastOrNull) {
+          IconButton(onClick = {
+            keyboardController?.hide()
+            backStack.removeLastOrNull()
+          }) {
             Icon(
               Icons.AutoMirrored.Default.ArrowBack,
               contentDescription = "Back",
@@ -200,28 +211,15 @@ data class ConfigEditorScreen(
       )
       
       // Editor content with IME padding
-      val scrollState = rememberScrollState()
-      Box(
-        modifier = Modifier
+      SoraCodeEditor(
+        value         = configText,
+        onValueChange = { configText = it; hasUnsavedChanges = true },
+        fileExtension = fileExt,
+        modifier      = Modifier
           .fillMaxSize()
           .weight(1f)
-          .imePadding()
-      ) {
-        BasicTextField(
-          value = configText,
-          onValueChange = { configText = it; hasUnsavedChanges = true },
-          modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(scrollState)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-          textStyle = TextStyle(
-            fontFamily = FontFamily.Monospace,
-            fontSize = 14.sp,
-            color = MaterialTheme.colorScheme.onSurface,
-          ),
-          cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-        )
-      }
+          .imePadding(),
+      )
     }
   }
 }

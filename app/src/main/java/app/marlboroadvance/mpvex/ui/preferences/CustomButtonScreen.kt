@@ -90,12 +90,8 @@ import androidx.core.content.FileProvider
 import java.io.File
 import app.marlboroadvance.mpvex.preferences.PlayerPreferences
 import app.marlboroadvance.mpvex.presentation.Screen
+import app.marlboroadvance.mpvex.ui.components.SoraCodeEditor
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.TextStyle
 import app.marlboroadvance.mpvex.ui.utils.LocalBackStack
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -653,16 +649,13 @@ fun ButtonSlotCard(
                             }
                         },
                     )
-                    val dialogScrollState = rememberScrollState()
-                    val focusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
-                    
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .weight(1f)
                             .imePadding()
                     ) {
-                        BasicTextField(
+                        SoraCodeEditor(
                             value         = fieldValue,
                             onValueChange = { newCode ->
                                 when (fieldKey) {
@@ -671,16 +664,7 @@ fun ButtonSlotCard(
                                     "startup"   -> draftStartup   = newCode
                                 }
                             },
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .verticalScroll(dialogScrollState)
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            textStyle = TextStyle(
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 14.sp,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            ),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            modifier = Modifier.fillMaxSize(),
                         )
                     }
                 }

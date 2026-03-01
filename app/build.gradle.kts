@@ -99,6 +99,7 @@ android {
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_17
     targetCompatibility = JavaVersion.VERSION_17
+    isCoreLibraryDesugaringEnabled = true
   }
 
   buildFeatures {
@@ -220,6 +221,9 @@ dependencies {
   implementation(libs.nanohttpd)
   implementation(libs.lazycolumnscrollbar)
   implementation(libs.reorderable)
+  implementation(libs.sora.editor)
+  implementation(libs.sora.editor.textmate)
+  coreLibraryDesugaring(libs.desugar.jdk.libs)
 }
 
 /* ---------------- Git helpers ---------------- */

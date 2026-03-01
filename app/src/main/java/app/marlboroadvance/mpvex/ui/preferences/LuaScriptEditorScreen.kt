@@ -43,12 +43,12 @@ import app.marlboroadvance.mpvex.preferences.AdvancedPreferences
 import app.marlboroadvance.mpvex.preferences.preference.collectAsState
 import app.marlboroadvance.mpvex.presentation.Screen
 import app.marlboroadvance.mpvex.presentation.components.ConfirmDialog
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import app.marlboroadvance.mpvex.ui.components.SoraCodeEditor
 import app.marlboroadvance.mpvex.ui.utils.LocalBackStack
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -72,6 +72,12 @@ data class LuaScriptEditorScreen(
     val backStack = LocalBackStack.current
     val preferences = koinInject<AdvancedPreferences>()
     val scope = rememberCoroutineScope()
+    val keyboardController = LocalSoftwareKeyboardController.current
+    
+    BackHandler {
+      keyboardController?.hide()
+      backStack.removeLastOrNull()
+    }
     
     val mpvConfStorageLocation by preferences.mpvConfStorageUri.collectAsState()
     
@@ -113,6 +119,7 @@ data class LuaScriptEditorScreen(
     }
     
     fun saveScript() {
+      keyboardController?.hide()
       if (fileName.isBlank()) {
         Toast.makeText(context, "Please enter a file name", Toast.LENGTH_SHORT).show()
         return
@@ -322,7 +329,10 @@ data class LuaScriptEditorScreen(
           }
         },
         navigationIcon = {
-          IconButton(onClick = backStack::removeLastOrNull) {
+          IconButton(onClick = {
+            keyboardController?.hide()
+            backStack.removeLastOrNull()
+          }) {
             Icon(
               Icons.AutoMirrored.Default.ArrowBack,
               contentDescription = "Back",
@@ -403,29 +413,19 @@ data class LuaScriptEditorScreen(
       )
       
       // Editor content with IME padding
-      val scrollState = rememberScrollState()
       Box(
         modifier = Modifier
           .fillMaxSize()
           .weight(1f)
           .imePadding()
       ) {
-        BasicTextField(
+        SoraCodeEditor(
           value = scriptContent,
           onValueChange = {
             scriptContent = it
             hasUnsavedChanges = true
           },
-          modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(scrollState)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-          textStyle = TextStyle(
-            fontFamily = FontFamily.Monospace,
-            fontSize = 14.sp,
-            color = MaterialTheme.colorScheme.onSurface,
-          ),
-          cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+          modifier = Modifier.fillMaxSize(),
         )
       }
     }

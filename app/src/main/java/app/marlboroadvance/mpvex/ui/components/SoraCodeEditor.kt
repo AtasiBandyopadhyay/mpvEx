@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -202,7 +203,14 @@ fun SoraCodeEditor(
     var symbolBar by remember { mutableStateOf<SymbolInputView?>(null) }
     var lastText by remember { mutableStateOf(value) }
 
-    Column(modifier = modifier.background(materialScheme.surface)) {
+    // Track theme changes - use key composable to force recomposition
+    val themeChangeKey = remember { mutableStateOf(0) }
+    LaunchedEffect(materialScheme) {
+        themeChangeKey.value += 1
+    }
+
+    key(themeChangeKey.value) {
+    Column(modifier = Modifier.background(materialScheme.surface)) {
 
         // ── Code editor ──────────────────────────────────────────────────
         AndroidView(
@@ -221,7 +229,13 @@ fun SoraCodeEditor(
 
                     // TextMate colour scheme + language
                     runCatching {
-                        val scheme = TextMateColorScheme.create(ThemeRegistry.getInstance())
+                        val themeRegistry = ThemeRegistry.getInstance()
+                        
+                        // Switch theme based on file extension
+                        val themeName = if (fileExtension == "conf") "conf_theme" else "lua_theme"
+                        themeRegistry.setTheme(themeName)
+                        
+                        val scheme = TextMateColorScheme.create(themeRegistry)
                         scheme.applyMaterialColors(sColors)
                         ed.colorScheme = scheme
 
@@ -248,9 +262,15 @@ fun SoraCodeEditor(
             update = { ed ->
                 // Re-apply Material colours on theme change
                 runCatching {
-                    (ed.colorScheme as? TextMateColorScheme
-                        ?: ed.colorScheme)
-                        .applyMaterialColors(sColors)
+                    val themeRegistry = ThemeRegistry.getInstance()
+                    
+                    // Switch theme based on file extension
+                    val themeName = if (fileExtension == "conf") "conf_theme" else "lua_theme"
+                    themeRegistry.setTheme(themeName)
+                    
+                    val scheme = TextMateColorScheme.create(themeRegistry)
+                    scheme.applyMaterialColors(sColors)
+                    ed.colorScheme = scheme
                 }
 
                 // Sync symbol bar colours
@@ -293,6 +313,7 @@ fun SoraCodeEditor(
             },
             modifier = Modifier.fillMaxWidth().height(40.dp),
         )
+    }
     }
 
     DisposableEffect(Unit) {

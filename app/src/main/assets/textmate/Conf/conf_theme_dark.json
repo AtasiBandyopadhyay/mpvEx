@@ -1,5 +1,5 @@
 {
-  "name": "Material Dynamic Conf",
+  "name": "Material Dynamic Conf Dark",
   "type": "dark",
   "colors": {
     "editor.background": "#00000000",
@@ -12,53 +12,35 @@
   },
   "tokenColors": [
     {
-      "scope": [
-        "comment",
-        "comment.line",
-        "comment.line.number-sign",
-        "punctuation.definition.comment"
-      ],
+      "scope": ["comment", "comment.line", "punctuation.definition.comment"],
       "settings": {
         "foreground": "#FF888888",
         "fontStyle": "italic"
       }
     },
     {
-      "scope": ["entity.name.section"],
+      "scope": [
+        "entity.name.section",
+        "punctuation.definition.section.begin",
+        "punctuation.definition.section.end"
+      ],
       "settings": {
-        "foreground": "#FFFFA500",
+        "foreground": "#FFFFBC05",
         "fontStyle": "bold"
       }
     },
     {
       "scope": [
-        "punctuation.definition.section.begin",
-        "punctuation.definition.section.end"
+        "variable.other.option",
+        "punctuation.definition.option",
+        "source.conf"
       ],
       "settings": {
-        "foreground": "#FFFFA500"
-      }
-    },
-    {
-      "scope": ["variable.other.option"],
-      "settings": {
         "foreground": "#FF9CDCFE"
       }
     },
     {
-      "scope": ["punctuation.definition.option"],
-      "settings": {
-        "foreground": "#FF9CDCFE"
-      }
-    },
-    {
-      "scope": ["keyword.operator.assignment"],
-      "settings": {
-        "foreground": "#FFFF6B6B"
-      }
-    },
-    {
-      "scope": ["keyword.operator.negation"],
+      "scope": ["keyword.operator.assignment", "keyword.operator.negation"],
       "settings": {
         "foreground": "#FFFF6B6B"
       }
@@ -101,18 +83,13 @@
         "punctuation",
         "punctuation.separator",
         "punctuation.bracket",
-        "punctuation.definition.parameters",
-        "punctuation.section.braces",
         "punctuation.section.brackets",
-        "punctuation.section.parentheses",
         "punctuation.separator.comma",
         "punctuation.separator.colon",
-        "punctuation.separator.dot",
-        "punctuation.accessor",
-        "punctuation.terminator"
+        "punctuation.separator.dot"
       ],
       "settings": {
-        "foreground": "#FFFFFFFF"
+        "foreground": "#FFE91E63"
       }
     }
   ]

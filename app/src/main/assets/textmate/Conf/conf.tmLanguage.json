@@ -4,7 +4,10 @@
   "patterns": [
     { "include": "#comment" },
     { "include": "#profile" },
-    { "include": "#option-line" }
+    { "include": "#profile" },
+    { "include": "#option-line" },
+    { "match": "\\(|\\)|\\{|\\}|\\[|\\]", "name": "punctuation.bracket.conf" },
+    { "match": ":|;|,|\\.", "name": "punctuation.separator.conf" }
   ],
   "repository": {
     "comment": {

@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -32,6 +33,7 @@ import io.github.rosemoe.sora.langs.textmate.registry.provider.AssetsFileResolve
 import io.github.rosemoe.sora.widget.CodeEditor
 import io.github.rosemoe.sora.widget.SymbolInputView
 import io.github.rosemoe.sora.widget.component.EditorAutoCompletion
+import io.github.rosemoe.sora.widget.component.Magnifier
 import io.github.rosemoe.sora.widget.schemes.EditorColorScheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -60,22 +62,28 @@ private suspend fun ensureSoraReady(assets: AssetManager) {
 
                 val themeRegistry = ThemeRegistry.getInstance()
 
-                // ── Load Lua theme ──
-                val luaSource = IThemeSource.fromInputStream(
-                    assets.open("textmate/Lua/lua_theme.json"),
-                    "lua_theme.json", null,
-                )
-                themeRegistry.loadTheme(ThemeModel(luaSource, "lua_theme"))
+                // ── Load Lua themes ──
+                themeRegistry.loadTheme(ThemeModel(
+                    IThemeSource.fromInputStream(assets.open("textmate/Lua/lua_theme_dark.json"), "lua_theme_dark.json", null),
+                    "lua_theme_dark"
+                ))
+                themeRegistry.loadTheme(ThemeModel(
+                    IThemeSource.fromInputStream(assets.open("textmate/Lua/lua_theme_light.json"), "lua_theme_light.json", null),
+                    "lua_theme_light"
+                ))
 
-                // ── Load Conf theme ──
-                val confSource = IThemeSource.fromInputStream(
-                    assets.open("textmate/Conf/conf_theme.json"),
-                    "conf_theme.json", null,
-                )
-                themeRegistry.loadTheme(ThemeModel(confSource, "conf_theme"))
+                // ── Load Conf themes ──
+                themeRegistry.loadTheme(ThemeModel(
+                    IThemeSource.fromInputStream(assets.open("textmate/Conf/conf_theme_dark.json"), "conf_theme_dark.json", null),
+                    "conf_theme_dark"
+                ))
+                themeRegistry.loadTheme(ThemeModel(
+                    IThemeSource.fromInputStream(assets.open("textmate/Conf/conf_theme_light.json"), "conf_theme_light.json", null),
+                    "conf_theme_light"
+                ))
 
-                // Default to Lua theme; the editor factory switches per file extension
-                themeRegistry.setTheme("lua_theme")
+                // Default to dark Lua theme
+                themeRegistry.setTheme("lua_theme_dark")
 
                 GrammarRegistry.getInstance().loadGrammars("languages.json")
             }.onFailure { it.printStackTrace() }
@@ -98,28 +106,31 @@ private data class SoraColors(
     val blockLine: Int, val blockLineCurrent: Int,
 )
 
-private fun buildColors(c: androidx.compose.material3.ColorScheme) = SoraColors(
-    background       = c.surface.toArgb(),
-    gutterBg         = c.surfaceContainerHighest.toArgb(),
-    lineNumber       = c.onSurfaceVariant.copy(alpha = 0.55f).toArgb(),
-    lineNumberActive = c.primary.toArgb(),
-    text             = c.onSurface.toArgb(),
-    selection        = c.primaryContainer.copy(alpha = 0.45f).toArgb(),
-    cursor           = c.primary.toArgb(),
-    divider          = c.outlineVariant.copy(alpha = 0.35f).toArgb(),
-    scrollThumb      = c.primary.copy(alpha = 0.38f).toArgb(),
-    scrollThumbDown  = c.primary.copy(alpha = 0.85f).toArgb(),
-    scrollTrack      = c.surfaceVariant.copy(alpha = 0.20f).toArgb(),
-    completionBg     = c.surfaceContainerHighest.toArgb(),
-    completionCorner = c.primary.copy(alpha = 0.5f).toArgb(),
-    symbolBarBg      = c.surfaceContainerHighest.toArgb(),
-    symbolBarText    = c.onSurface.toArgb(),
-    currentLineBg    = c.onSurface.copy(alpha = 0.08f).toArgb(),
-    bracketHighlight = c.primaryContainer.copy(alpha = 0.35f).toArgb(),
-    bracketUnderline = c.primary.toArgb(),
-    blockLine        = c.outlineVariant.copy(alpha = 0.20f).toArgb(),
-    blockLineCurrent = c.primary.copy(alpha = 0.30f).toArgb(),
-)
+private fun buildColors(c: androidx.compose.material3.ColorScheme): SoraColors {
+    val isDark = c.surface.luminance() < 0.5f
+    return SoraColors(
+        background       = c.surface.toArgb(),
+        gutterBg         = c.surfaceContainerHighest.toArgb(),
+        lineNumber       = c.onSurfaceVariant.copy(alpha = 0.55f).toArgb(),
+        lineNumberActive = c.primary.toArgb(),
+        text             = c.onSurface.toArgb(),
+        selection        = c.primaryContainer.copy(alpha = 0.45f).toArgb(),
+        cursor           = c.primary.toArgb(),
+        divider          = c.outlineVariant.copy(alpha = 0.35f).toArgb(),
+        scrollThumb      = c.primary.copy(alpha = 0.38f).toArgb(),
+        scrollThumbDown  = c.primary.copy(alpha = 0.85f).toArgb(),
+        scrollTrack      = c.surfaceVariant.copy(alpha = 0.20f).toArgb(),
+        completionBg     = c.surfaceContainerHighest.toArgb(),
+        completionCorner = c.primary.copy(alpha = 0.5f).toArgb(),
+        symbolBarBg      = c.surfaceContainerHighest.toArgb(),
+        symbolBarText    = c.onSurface.toArgb(),
+        currentLineBg    = c.onSurface.copy(alpha = if (isDark) 0.25f else 0.20f).toArgb(),
+        bracketHighlight = c.primaryContainer.copy(alpha = 0.35f).toArgb(),
+        bracketUnderline = c.primary.toArgb(),
+        blockLine        = c.outlineVariant.copy(alpha = 0.20f).toArgb(),
+        blockLineCurrent = c.primary.copy(alpha = 0.30f).toArgb(),
+    )
+}
 
 /** Apply every Material-derived colour to a Sora [EditorColorScheme]. */
 private fun EditorColorScheme.applyMaterialColors(t: SoraColors) {
@@ -146,7 +157,8 @@ private fun EditorColorScheme.applyMaterialColors(t: SoraColors) {
     // Bracket matching
     setColor(EditorColorScheme.HIGHLIGHTED_DELIMITERS_BACKGROUND, t.bracketHighlight)
     setColor(EditorColorScheme.HIGHLIGHTED_DELIMITERS_UNDERLINE,  t.bracketUnderline)
-    setColor(EditorColorScheme.HIGHLIGHTED_DELIMITERS_FOREGROUND, t.text)
+    // Map text color to transparent so matched brackets retain TextMate grammar color
+    setColor(EditorColorScheme.HIGHLIGHTED_DELIMITERS_FOREGROUND, android.graphics.Color.TRANSPARENT)
     // Block / indent guide lines
     setColor(EditorColorScheme.BLOCK_LINE,                 t.blockLine)
     setColor(EditorColorScheme.BLOCK_LINE_CURRENT,         t.blockLineCurrent)
@@ -225,14 +237,18 @@ fun SoraCodeEditor(
                     ed.isWordwrap = false
                     ed.props.autoIndent = true
                     ed.props.symbolPairAutoCompletion = true
-                    ed.getComponent(EditorAutoCompletion::class.java).isEnabled = true
+                    ed.getComponent<EditorAutoCompletion>(EditorAutoCompletion::class.java).isEnabled = true
+                    ed.getComponent<Magnifier>(Magnifier::class.java).isEnabled = true
+                    ed.setSelectionHandleStyle(io.github.rosemoe.sora.widget.style.builtin.HandleStyleDrop(ctx))
 
                     // TextMate colour scheme + language
                     runCatching {
                         val themeRegistry = ThemeRegistry.getInstance()
                         
-                        // Switch theme based on file extension
-                        val themeName = if (fileExtension == "conf") "conf_theme" else "lua_theme"
+                        // Switch theme based on file extension and light/dark mode
+                        val isDark = materialScheme.surface.luminance() < 0.5f
+                        val modeSuffix = if (isDark) "dark" else "light"
+                        val themeName = if (fileExtension == "conf") "conf_theme_$modeSuffix" else "lua_theme_$modeSuffix"
                         themeRegistry.setTheme(themeName)
                         
                         val scheme = TextMateColorScheme.create(themeRegistry)
@@ -264,8 +280,10 @@ fun SoraCodeEditor(
                 runCatching {
                     val themeRegistry = ThemeRegistry.getInstance()
                     
-                    // Switch theme based on file extension
-                    val themeName = if (fileExtension == "conf") "conf_theme" else "lua_theme"
+                    // Switch theme based on file extension and light/dark mode
+                    val isDark = materialScheme.surface.luminance() < 0.5f
+                    val modeSuffix = if (isDark) "dark" else "light"
+                    val themeName = if (fileExtension == "conf") "conf_theme_$modeSuffix" else "lua_theme_$modeSuffix"
                     themeRegistry.setTheme(themeName)
                     
                     val scheme = TextMateColorScheme.create(themeRegistry)

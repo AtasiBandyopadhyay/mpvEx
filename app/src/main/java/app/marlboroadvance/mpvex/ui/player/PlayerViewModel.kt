@@ -167,14 +167,17 @@ class PlayerViewModel(
   private val volumeBoostCap by MPVLib.propInt["volume-max"].collectAsState(viewModelScope)
 
   init {
-    // Poll precise position only when playing
+    // Poll precise position less frequently and only when playing
     viewModelScope.launch {
       while (isActive) {
-        val time = MPVLib.getPropertyDouble("time-pos")
-        if (time != null) {
-          _precisePosition.value = time.toFloat()
+        val isPaused = MPVLib.getPropertyBoolean("pause") ?: false
+        if (!isPaused) {
+          val time = MPVLib.getPropertyDouble("time-pos")
+          if (time != null) {
+            _precisePosition.value = time.toFloat()
+          }
         }
-        delay(16) // ~60fps updates
+        delay(50) // ~20fps updates - sufficient for seekbar while saving CPU
       }
     }
 
@@ -581,7 +584,7 @@ class PlayerViewModel(
 
   private companion object {
     const val TAG = "PlayerViewModel"
-    const val SEEK_COALESCE_DELAY_MS = 60L
+    const val SEEK_COALESCE_DELAY_MS = 100L
     val VALID_SUBTITLE_EXTENSIONS =
       setOf(
         // Common & modern

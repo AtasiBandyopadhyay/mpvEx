@@ -1,0 +1,96 @@
+{
+  "name": "Material Dynamic Conf Light",
+  "type": "light",
+  "colors": {
+    "editor.background": "#00000000",
+    "editor.foreground": "#FF000000",
+    "editor.lineHighlightBackground": "#00000000",
+    "editor.selectionBackground": "#00000000",
+    "editorLineNumber.foreground": "#FF000000",
+    "editorLineNumber.activeForeground": "#FF000000",
+    "editorCursor.foreground": "#FF000000"
+  },
+  "tokenColors": [
+    {
+      "scope": ["comment", "comment.line", "punctuation.definition.comment"],
+      "settings": {
+        "foreground": "#FFAAAAAA",
+        "fontStyle": "italic"
+      }
+    },
+    {
+      "scope": [
+        "entity.name.section",
+        "punctuation.definition.section.begin",
+        "punctuation.definition.section.end"
+      ],
+      "settings": {
+        "foreground": "#FFFF8F00",
+        "fontStyle": "bold"
+      }
+    },
+    {
+      "scope": [
+        "variable.other.option",
+        "punctuation.definition.option",
+        "source.conf"
+      ],
+      "settings": {
+        "foreground": "#FF311B92"
+      }
+    },
+    {
+      "scope": ["keyword.operator.assignment", "keyword.operator.negation"],
+      "settings": {
+        "foreground": "#FFD32F2F"
+      }
+    },
+    {
+      "scope": ["constant.language.boolean"],
+      "settings": {
+        "foreground": "#FF1976D2",
+        "fontStyle": "italic"
+      }
+    },
+    {
+      "scope": [
+        "constant.numeric",
+        "constant.numeric.integer",
+        "constant.numeric.float"
+      ],
+      "settings": {
+        "foreground": "#FFED6C02"
+      }
+    },
+    {
+      "scope": [
+        "string.quoted.double",
+        "string.quoted.single",
+        "punctuation.definition.string"
+      ],
+      "settings": {
+        "foreground": "#FF2E7D32"
+      }
+    },
+    {
+      "scope": ["string.unquoted.value"],
+      "settings": {
+        "foreground": "#FF444444"
+      }
+    },
+    {
+      "scope": [
+        "punctuation",
+        "punctuation.separator",
+        "punctuation.bracket",
+        "punctuation.section.brackets",
+        "punctuation.separator.comma",
+        "punctuation.separator.colon",
+        "punctuation.separator.dot"
+      ],
+      "settings": {
+        "foreground": "#FFC2185B"
+      }
+    }
+  ]
+}

@@ -1,0 +1,101 @@
+{
+  "name": "Material Dynamic Lua Dark",
+  "type": "dark",
+  "colors": {
+    "editor.background": "#00000000",
+    "editor.foreground": "#FFFFFFFF",
+    "editor.lineHighlightBackground": "#00000000",
+    "editor.selectionBackground": "#00000000",
+    "editorLineNumber.foreground": "#FFFFFFFF",
+    "editorLineNumber.activeForeground": "#FFFFFFFF",
+    "editorCursor.foreground": "#FFFFFFFF"
+  },
+  "tokenColors": [
+    {
+      "scope": ["comment", "punctuation.definition.comment"],
+      "settings": {
+        "foreground": "#FF888888",
+        "fontStyle": "italic"
+      }
+    },
+    {
+      "scope": [
+        "keyword",
+        "keyword.control",
+        "keyword.operator",
+        "keyword.local",
+        "storage.modifier",
+        "storage.type"
+      ],
+      "settings": {
+        "foreground": "#FFFF6B6B"
+      }
+    },
+    {
+      "scope": ["string", "string.quoted", "punctuation.definition.string"],
+      "settings": {
+        "foreground": "#FF4EC9B0"
+      }
+    },
+    {
+      "scope": [
+        "constant.numeric",
+        "constant.language",
+        "constant.character",
+        "constant.other"
+      ],
+      "settings": {
+        "foreground": "#FFB5CEA8"
+      }
+    },
+    {
+      "scope": [
+        "entity.name.function",
+        "support.function",
+        "meta.function-call"
+      ],
+      "settings": {
+        "foreground": "#FFDCDCAA"
+      }
+    },
+    {
+      "scope": [
+        "variable",
+        "variable.other",
+        "entity.name.variable",
+        "variable.parameter",
+        "source.lua"
+      ],
+      "settings": {
+        "foreground": "#FF9CDCFE"
+      }
+    },
+    {
+      "scope": [
+        "punctuation.bracket",
+        "punctuation.section.braces",
+        "punctuation.section.brackets",
+        "punctuation.section.parentheses",
+        "punctuation.definition.parameters.begin",
+        "punctuation.definition.parameters.end",
+        "punctuation.definition.parameters.finish"
+      ],
+      "settings": {
+        "foreground": "#FFFFBC05"
+      }
+    },
+    {
+      "scope": [
+        "punctuation.separator",
+        "punctuation.separator.comma",
+        "punctuation.separator.colon",
+        "punctuation.separator.dot",
+        "punctuation.terminator",
+        "punctuation.accessor"
+      ],
+      "settings": {
+        "foreground": "#FFE91E63"
+      }
+    }
+  ]
+}

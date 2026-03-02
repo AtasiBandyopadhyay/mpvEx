@@ -136,6 +136,26 @@ class MPVView(
     MPVLib.setOptionString("hr-seek", if (preciseSeek) "yes" else "no")
     MPVLib.setOptionString("hr-seek-framedrop", if (preciseSeek) "no" else "yes")
 
+    // MPV Performance & Fast Playback Optimizations
+    MPVLib.setOptionString("cache", "yes")
+    MPVLib.setOptionString("demuxer-max-bytes", "150M")
+    MPVLib.setOptionString("demuxer-max-back-bytes", "75M")
+    MPVLib.setOptionString("cache-secs", "30")
+    
+    // Reduce startup latency
+    MPVLib.setOptionString("video-latency-hacks", "yes")
+    MPVLib.setOptionString("stream-buffer-size", "512k")
+    
+    // Smoothness & Sync
+    MPVLib.setOptionString("video-sync", "audio")
+    MPVLib.setOptionString("interpolation", "yes")
+    MPVLib.setOptionString("tscale", "oversample")
+    
+    // GPU Optimizations
+    MPVLib.setOptionString("fbo-format", "rgba16f")
+    MPVLib.setOptionString("vd-lavc-dr", "yes")
+    MPVLib.setOptionString("opengl-pbo", "yes")
+
     // Anime4K shader initialization (MUST be in initOptions, not after file load!)
     applyAnime4KShaders()
 

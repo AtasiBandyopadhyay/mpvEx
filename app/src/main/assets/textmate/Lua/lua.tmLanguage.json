@@ -209,6 +209,14 @@
     {
       "match": "\\+|-|%|#|\\*|\\/|\\^|==?|~=|!=|<=?|>=?|(?<!\\.)\\.{2}(?!\\.)",
       "name": "keyword.operator.lua"
+    },
+    {
+      "match": "\\(|\\)|\\{|\\}|\\[|\\]",
+      "name": "punctuation.bracket.lua"
+    },
+    {
+      "match": ":|;|,|\\.",
+      "name": "punctuation.separator.lua"
     }
   ],
   "repository": {

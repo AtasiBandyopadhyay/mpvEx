@@ -40,6 +40,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -59,12 +61,43 @@ import app.marlboroadvance.mpvex.ui.player.controls.LocalPlayerButtonsClickEvent
 import app.marlboroadvance.mpvex.ui.theme.spacing
 import app.marlboroadvance.mpvex.preferences.SeekbarStyle
 import dev.vivvvek.seeker.Segment
+
 import `is`.xyz.mpv.Utils
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
+import app.marlboroadvance.mpvex.preferences.AdvancedPreferences
+import app.marlboroadvance.mpvex.preferences.preference.collectAsState
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.util.fastCoerceIn
+import androidx.compose.ui.util.fastRoundToInt
+import androidx.compose.ui.util.lerp
+import app.marlboroadvance.mpvex.ui.liquidglass.Backdrop
+import app.marlboroadvance.mpvex.ui.liquidglass.backdrops.layerBackdrop
+import app.marlboroadvance.mpvex.ui.liquidglass.backdrops.rememberBackdrop
+import app.marlboroadvance.mpvex.ui.liquidglass.backdrops.rememberCombinedBackdrop
+import app.marlboroadvance.mpvex.ui.liquidglass.backdrops.rememberLayerBackdrop
+import app.marlboroadvance.mpvex.ui.liquidglass.drawBackdrop
+import app.marlboroadvance.mpvex.ui.liquidglass.effects.blur
+import app.marlboroadvance.mpvex.ui.liquidglass.effects.lens
+import app.marlboroadvance.mpvex.ui.liquidglass.highlight.Highlight
+import app.marlboroadvance.mpvex.ui.liquidglass.shadow.InnerShadow
+import app.marlboroadvance.mpvex.ui.liquidglass.shadow.Shadow
+import app.marlboroadvance.mpvex.ui.liquidglass.util.DampedDragAnimation
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Dp
 
 @Composable
 fun SeekbarWithTimers(
@@ -130,55 +163,134 @@ fun SeekbarWithTimers(
           .padding(vertical = 8.dp), // Add vertical padding for larger touch area
       contentAlignment = Alignment.Center,
     ) {
-      // Invisible expanded touch area
-      Box(
-        modifier = Modifier
-          .fillMaxWidth()
-          .height(64.dp) // Larger touch area
-          .pointerInput(Unit) {
-            detectTapGestures(
-              onTap = { offset ->
-                val newPosition = (offset.x / size.width) * duration
-                if (!isUserInteracting) isUserInteracting = true
+      val advancedPreferences = koinInject<AdvancedPreferences>()
+      val enableLiquidGlass by advancedPreferences.enableLiquidGlass.collectAsState()
+      val effectiveStyle = if (seekbarStyle == SeekbarStyle.Liquid && !enableLiquidGlass) {
+        SeekbarStyle.Standard
+      } else {
+        seekbarStyle
+      }
+
+      if (effectiveStyle == SeekbarStyle.Liquid) {
+        LiquidSlider(
+          value = if (isUserInteracting) userPosition else animatedPosition.value,
+          onValueChange = { newPosition ->
+            if (!isUserInteracting) isUserInteracting = true
+            userPosition = newPosition
+            onValueChange(newPosition)
+          },
+          onValueChangeFinished = onValueChangeFinished,
+          valueRange = 0f..duration.coerceAtLeast(0.1f),
+          readAheadValue = 0f, // TODO: Check if this parameter is available in scope or needs to be added
+          chapters = chapters.map { it.start },
+          backdrop = app.marlboroadvance.mpvex.ui.liquidglass.backdrops.emptyBackdrop(),
+          modifier = Modifier.fillMaxWidth().height(48.dp)
+        )
+      } else {
+        // Invisible expanded touch area
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(64.dp) // Larger touch area
+            .pointerInput(Unit) {
+              detectTapGestures(
+                onTap = { offset ->
+                  val newPosition = (offset.x / size.width) * duration
+                  if (!isUserInteracting) isUserInteracting = true
+                  userPosition = newPosition.coerceIn(0f, duration)
+                  onValueChange(userPosition)
+                  scope.launch { animatedPosition.snapTo(userPosition) }
+                  isUserInteracting = false
+                  onValueChangeFinished()
+                }
+              )
+            }
+            .pointerInput(Unit) {
+              detectDragGestures(
+                onDragStart = { 
+                  isUserInteracting = true 
+                },
+                onDragEnd = { 
+                  scope.launch { animatedPosition.snapTo(userPosition) }
+                  isUserInteracting = false
+                  onValueChangeFinished()
+                },
+                onDragCancel = { 
+                  scope.launch { animatedPosition.snapTo(userPosition) }
+                  isUserInteracting = false
+                  onValueChangeFinished()
+                },
+              ) { change, _ ->
+                change.consume()
+                val newPosition = (change.position.x / size.width) * duration
                 userPosition = newPosition.coerceIn(0f, duration)
                 onValueChange(userPosition)
-                scope.launch { 
-                  // Snap to user position immediately to prevent jumping
-                  animatedPosition.snapTo(userPosition)
-                  isUserInteracting = false
-                  onValueChangeFinished()
-                }
               }
-            )
-          }
-          .pointerInput(Unit) {
-            detectDragGestures(
-              onDragStart = { 
-                isUserInteracting = true 
-              },
-              onDragEnd = { 
-                scope.launch { 
-                  // Allow a tiny window for mpv/viewModel to sync back before releasing control
-                  delay(50) 
-                  animatedPosition.snapTo(userPosition)
-                  isUserInteracting = false
-                  onValueChangeFinished()
-                }
-              },
-              onDragCancel = { 
-                scope.launch { 
-                  delay(50)
-                  animatedPosition.snapTo(userPosition)
-                  isUserInteracting = false
-                  onValueChangeFinished()
-                }
-              },
-            ) { change, _ ->
-              change.consume()
-              val newPosition = (change.position.x / size.width) * duration
-              userPosition = newPosition.coerceIn(0f, duration)
-              onValueChange(userPosition)
             }
+        )
+        
+        // Visual seekbar (smaller, centered)
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(32.dp),
+          contentAlignment = Alignment.Center,
+        ) {
+          when (effectiveStyle) {
+            SeekbarStyle.Standard -> {
+              StandardSeekbar(
+                position = if (isUserInteracting) userPosition else animatedPosition.value,
+                duration = duration,
+                chapters = chapters,
+                isPaused = paused,
+                isScrubbing = isUserInteracting,
+                seekbarStyle = SeekbarStyle.Standard,
+                onSeek = { newPosition ->
+                  if (!isUserInteracting) isUserInteracting = true
+                  userPosition = newPosition
+                  onValueChange(newPosition)
+                },
+                onSeekFinished = {
+                  scope.launch { animatedPosition.snapTo(userPosition) }
+                  isUserInteracting = false
+                  onValueChangeFinished()
+                },
+              )
+            }
+            SeekbarStyle.Wavy -> {
+              SquigglySeekbar(
+                position = if (isUserInteracting) userPosition else animatedPosition.value,
+                duration = duration,
+                chapters = chapters,
+                isPaused = paused,
+                isScrubbing = isUserInteracting,
+                useWavySeekbar = true,
+                seekbarStyle = SeekbarStyle.Wavy,
+                onSeek = { }, // Touch handled by parent
+                onSeekFinished = { }, // Touch handled by parent
+              )
+            }
+            SeekbarStyle.Thick -> {
+              StandardSeekbar(
+                position = if (isUserInteracting) userPosition else animatedPosition.value,
+                duration = duration,
+                chapters = chapters,
+                isPaused = paused,
+                isScrubbing = isUserInteracting,
+                seekbarStyle = SeekbarStyle.Thick,
+                onSeek = { newPosition ->
+                  if (!isUserInteracting) isUserInteracting = true
+                  userPosition = newPosition
+                  onValueChange(newPosition)
+                },
+                onSeekFinished = {
+                  scope.launch { animatedPosition.snapTo(userPosition) }
+                  isUserInteracting = false
+                  onValueChangeFinished()
+                },
+              )
+            }
+            else -> {} // Handled above
           }
       )
       
@@ -251,7 +363,6 @@ fun SeekbarWithTimers(
         }
       }
     }
-  }
 
     VideoTimer(
       value = if (timersInverted.second) position - duration else duration,
@@ -680,22 +791,22 @@ fun StandardSeekbar(
                     val isInnerLeft = kotlin.math.abs(startX - thumbGapEnd) < 0.5f
                     
                     val cornerRadiusLeft = when {
-                        isOuterLeft -> androidx.compose.ui.geometry.CornerRadius(outerRadius)
-                        isInnerLeft -> androidx.compose.ui.geometry.CornerRadius(innerRadius)
-                        else -> androidx.compose.ui.geometry.CornerRadius.Zero
+                        isOuterLeft -> CornerRadius(outerRadius)
+                        isInnerLeft -> CornerRadius(innerRadius)
+                        else -> CornerRadius.Zero
                     }
 
                     val isOuterRight = endX >= size.width - 0.5f
                     val isInnerRight = kotlin.math.abs(endX - thumbGapStart) < 0.5f
 
                     val cornerRadiusRight = when {
-                        isOuterRight -> androidx.compose.ui.geometry.CornerRadius(outerRadius)
-                        isInnerRight -> androidx.compose.ui.geometry.CornerRadius(innerRadius)
-                        else -> androidx.compose.ui.geometry.CornerRadius.Zero
+                        isOuterRight -> CornerRadius(outerRadius)
+                        isInnerRight -> CornerRadius(innerRadius)
+                        else -> CornerRadius.Zero
                     }
                     
                     path.addRoundRect(
-                        androidx.compose.ui.geometry.RoundRect(
+                        RoundRect(
                             left = startX,
                             top = 0f,
                             right = endX,

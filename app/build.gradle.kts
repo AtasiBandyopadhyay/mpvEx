@@ -187,6 +187,8 @@ dependencies {
   implementation(libs.androidx.material3.icons.extended)
   implementation(libs.androidx.compose.animation.graphics)
   implementation(libs.mediasession)
+  implementation("androidx.graphics:graphics-core:1.0.0-alpha05")
+  implementation(libs.androidx.preferences.ktx)
   implementation(libs.androidx.documentfile)
   implementation(libs.saveable)
 

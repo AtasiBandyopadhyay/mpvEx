@@ -65,6 +65,7 @@ import dev.vivvvek.seeker.Segment
 import `is`.xyz.mpv.Utils
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
@@ -110,6 +111,8 @@ fun SeekbarWithTimers(
   chapters: ImmutableList<Segment>,
   paused: Boolean,
   seekbarStyle: SeekbarStyle = SeekbarStyle.Wavy,
+  loopStart: Float? = null,
+  loopEnd: Float? = null,
   modifier: Modifier = Modifier,
 ) {
   val clickEvent = LocalPlayerButtonsClickEvent.current
@@ -289,6 +292,74 @@ fun SeekbarWithTimers(
             }
             else -> {} // Handled above
           }
+      )
+      
+      // Visual seekbar (smaller, centered)
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .height(32.dp),
+        contentAlignment = Alignment.Center,
+      ) {
+      when (seekbarStyle) {
+        SeekbarStyle.Standard -> {
+          StandardSeekbar(
+            position = if (isUserInteracting) userPosition else animatedPosition.value,
+            duration = duration,
+            chapters = chapters,
+            isPaused = paused,
+            isScrubbing = isUserInteracting,
+            seekbarStyle = SeekbarStyle.Standard,
+            onSeek = { newPosition ->
+              if (!isUserInteracting) isUserInteracting = true
+              userPosition = newPosition
+              onValueChange(newPosition)
+            },
+            onSeekFinished = {
+              scope.launch { animatedPosition.snapTo(userPosition) }
+              isUserInteracting = false
+              onValueChangeFinished()
+            },
+            loopStart = loopStart,
+            loopEnd = loopEnd,
+          )
+        }
+        SeekbarStyle.Wavy -> {
+          SquigglySeekbar(
+            position = if (isUserInteracting) userPosition else animatedPosition.value,
+            duration = duration,
+            chapters = chapters,
+            isPaused = paused,
+            isScrubbing = isUserInteracting,
+            useWavySeekbar = true,
+            seekbarStyle = SeekbarStyle.Wavy,
+            onSeek = { }, // Touch handled by parent
+            onSeekFinished = { }, // Touch handled by parent
+            loopStart = loopStart,
+            loopEnd = loopEnd,
+          )
+        }
+        SeekbarStyle.Thick -> {
+          StandardSeekbar(
+            position = if (isUserInteracting) userPosition else animatedPosition.value,
+            duration = duration,
+            chapters = chapters,
+            isPaused = paused,
+            isScrubbing = isUserInteracting,
+            seekbarStyle = SeekbarStyle.Thick,
+            onSeek = { newPosition ->
+              if (!isUserInteracting) isUserInteracting = true
+              userPosition = newPosition
+              onValueChange(newPosition)
+            },
+            onSeekFinished = {
+              scope.launch { animatedPosition.snapTo(userPosition) }
+              isUserInteracting = false
+              onValueChangeFinished()
+            },
+            loopStart = loopStart,
+            loopEnd = loopEnd,
+          )
         }
       }
     }
@@ -316,6 +387,8 @@ private fun SquigglySeekbar(
   seekbarStyle: SeekbarStyle,
   onSeek: (Float) -> Unit,
   onSeekFinished: () -> Unit,
+  loopStart: Float? = null,
+  loopEnd: Float? = null,
   modifier: Modifier = Modifier,
 ) {
   val primaryColor = MaterialTheme.colorScheme.primary
@@ -553,6 +626,42 @@ private fun SquigglySeekbar(
           cap = StrokeCap.Round,
         )
     }
+
+    // A-B Loop Indicators for SquigglySeekbar
+    if (loopStart != null || loopEnd != null) {
+      val loopColor = Color(0xFFFFB300)
+      val markerWidth = 2.dp.toPx()
+
+      if (loopStart != null && duration > 0f) {
+        val startPx = (loopStart / duration).coerceIn(0f, 1f) * totalWidth
+        drawLine(
+          color = loopColor,
+          start = Offset(startPx, centerY - lineAmplitude - strokeWidth),
+          end = Offset(startPx, centerY + lineAmplitude + strokeWidth),
+          strokeWidth = markerWidth,
+        )
+      }
+
+      if (loopEnd != null && duration > 0f) {
+        val endPx = (loopEnd / duration).coerceIn(0f, 1f) * totalWidth
+        drawLine(
+          color = loopColor,
+          start = Offset(endPx, centerY - lineAmplitude - strokeWidth),
+          end = Offset(endPx, centerY + lineAmplitude + strokeWidth),
+          strokeWidth = markerWidth,
+        )
+      }
+
+      if (loopStart != null && loopEnd != null && duration > 0f) {
+        val minPx = (minOf(loopStart, loopEnd) / duration).coerceIn(0f, 1f) * totalWidth
+        val maxPx = (maxOf(loopStart, loopEnd) / duration).coerceIn(0f, 1f) * totalWidth
+        drawRect(
+          color = loopColor.copy(alpha = 0.2f),
+          topLeft = Offset(minPx, centerY - lineAmplitude - strokeWidth),
+          size = Size(maxPx - minPx, (lineAmplitude + strokeWidth) * 2),
+        )
+      }
+    }
   }
 }
 
@@ -575,7 +684,7 @@ fun VideoTimer(
         )
         .wrapContentHeight(Alignment.CenterVertically),
     text = Utils.prettyTime(value.toInt(), isInverted),
-    color = MaterialTheme.colorScheme.onSurface,
+    color = Color.White,
     textAlign = TextAlign.Center,
   )
 }
@@ -591,6 +700,8 @@ fun StandardSeekbar(
     seekbarStyle: SeekbarStyle = SeekbarStyle.Standard,
     onSeek: (Float) -> Unit,
     onSeekFinished: () -> Unit,
+    loopStart: Float? = null,
+    loopEnd: Float? = null,
     modifier: Modifier = Modifier,
 ) {
     val primaryColor = MaterialTheme.colorScheme.primary
@@ -740,6 +851,47 @@ fun StandardSeekbar(
                 if (thumbGapStart > 0) {
                     drawRangeWithGaps(0f, thumbGapStart, chapterGaps, primaryColor)
                 }
+
+                // 3. A-B Loop Indicators
+                if (loopStart != null || loopEnd != null) {
+                    val loopColor = Color(0xFFFFB300) // Amber/Gold color for loop
+                    val markerWidth = 2.dp.toPx()
+                    
+                    // Draw loop start marker
+                    if (loopStart != null) {
+                        val startPx = (loopStart / duration).coerceIn(0f, 1f) * size.width
+                        drawLine(
+                            color = loopColor,
+                            start = Offset(startPx, 0f),
+                            end = Offset(startPx, size.height),
+                            strokeWidth = markerWidth
+                        )
+                    }
+
+                    // Draw loop end marker
+                    if (loopEnd != null) {
+                        val endPx = (loopEnd / duration).coerceIn(0f, 1f) * size.width
+                        drawLine(
+                            color = loopColor,
+                            start = Offset(endPx, 0f),
+                            end = Offset(endPx, size.height),
+                            strokeWidth = markerWidth
+                        )
+                    }
+
+                    // Draw connected segment if both are set
+                    if (loopStart != null && loopEnd != null) {
+                        val minPx = (minOf(loopStart, loopEnd) / duration).coerceIn(0f, 1f) * size.width
+                        val maxPx = (maxOf(loopStart, loopEnd) / duration).coerceIn(0f, 1f) * size.width
+                        
+                        // Draw a semi-transparent overlay between A and B
+                        drawRect(
+                            color = loopColor.copy(alpha = 0.3f),
+                            topLeft = Offset(minPx, 0f),
+                            size = Size(maxPx - minPx, size.height)
+                        )
+                    }
+                }
             }
         },
             thumb = {
@@ -753,381 +905,18 @@ fun StandardSeekbar(
         )
     }
 
-
+@Preview
 @Composable
-fun SeekbarPreview(
-  style: SeekbarStyle,
-  modifier: Modifier = Modifier,
-  onClick: (() -> Unit)? = null,
-) {
-  val infiniteTransition = rememberInfiniteTransition(label = "seekbar_preview")
-  val progress by infiniteTransition.animateFloat(
-    initialValue = 0f,
-    targetValue = 1f,
-    animationSpec = infiniteRepeatable(
-      animation = tween(3000, easing = LinearEasing),
-      repeatMode = RepeatMode.Reverse
-    ),
-    label = "progress"
+private fun PreviewSeekBar() {
+  SeekbarWithTimers(
+    position = 30f,
+    duration = 180f,
+    onValueChange = {},
+    onValueChangeFinished = {},
+    timersInverted = Pair(false, true),
+    positionTimerOnClick = {},
+    durationTimerOnCLick = {},
+    chapters = persistentListOf(),
+    paused = false,
   )
-  val duration = 100f
-  val position = progress * duration
-
-  // Dummy chapters for preview to visualize chapter separation
-  val dummyChapters = persistentListOf(
-    Segment(name = "Chapter 1", start = 0f),
-    Segment(name = "Chapter 2", start = duration * 0.35f),
-    Segment(name = "Chapter 3", start = duration * 0.65f),
-  )
-  
-  Box(
-    modifier = modifier
-      .height(32.dp),
-    contentAlignment = Alignment.Center
-  ) {
-    // Seekbar content
-    val advancedPreferences = koinInject<AdvancedPreferences>()
-    val enableLiquidGlass by advancedPreferences.enableLiquidGlass.collectAsState()
-    val effectiveStyle = if (style == SeekbarStyle.Liquid && !enableLiquidGlass) {
-      SeekbarStyle.Standard
-    } else {
-      style
-    }
-
-    when (effectiveStyle) {
-      SeekbarStyle.Standard -> {
-        StandardSeekbar(
-          position = position,
-          duration = duration,
-          chapters = dummyChapters,
-          isPaused = false,
-          isScrubbing = false,
-          useWavySeekbar = true,
-          seekbarStyle = SeekbarStyle.Standard,
-          onSeek = {},
-          onSeekFinished = {},
-        )
-      }
-      SeekbarStyle.Wavy -> {
-        SquigglySeekbar(
-          position = position,
-          duration = duration,
-          chapters = dummyChapters,
-          isPaused = false,
-          isScrubbing = false,
-          useWavySeekbar = true,
-          seekbarStyle = SeekbarStyle.Wavy,
-          onSeek = {},
-          onSeekFinished = {},
-        )
-      }
-      SeekbarStyle.Thick -> {
-        StandardSeekbar(
-          position = position,
-          duration = duration,
-          chapters = dummyChapters,
-          isPaused = false,
-          isScrubbing = false,
-          useWavySeekbar = true,
-          seekbarStyle = SeekbarStyle.Thick,
-          onSeek = {},
-          onSeekFinished = {},
-        )
-      }
-      SeekbarStyle.Liquid -> {
-        LiquidSlider(
-          value = position,
-          onValueChange = {},
-          valueRange = 0f..duration,
-          readAheadValue = position, // Simulate full buffer matching position for preview
-          chapters = dummyChapters.map { it.start },
-          backdrop = app.marlboroadvance.mpvex.ui.liquidglass.backdrops.emptyBackdrop(),
-          modifier = Modifier.fillMaxWidth().height(32.dp)
-        )
-      }
-    }
-    
-    // Invisible overlay that intercepts all touch events and triggers onClick
-    if (onClick != null) {
-      Box(
-        modifier = Modifier
-          .matchParentSize()
-          .clickable(
-            interactionSource = remember { MutableInteractionSource() },
-            indication = null, // No ripple on overlay itself
-            onClick = onClick
-          )
-      )
-    }
-  }
-}
-
-private val ContinuousCapsule = RoundedCornerShape(50)
-
-@Composable
-fun LiquidSlider(
-    value: Float,
-    onValueChange: (Float) -> Unit,
-    onValueChangeFinished: (() -> Unit)? = null,
-    valueRange: ClosedFloatingPointRange<Float>,
-    readAheadValue: Float = 0f,
-    chapters: List<Float> = emptyList(),
-    visibilityThreshold: Float = 0.001f,
-    backdrop: Backdrop,
-    modifier: Modifier = Modifier
-) {
-    val isLightTheme = !isSystemInDarkTheme()
-    val accentColor =
-        if (isLightTheme) Color(0xFF0088FF)
-        else Color(0xFF0091FF)
-    val trackColor =
-        if (isLightTheme) Color(0xFF787878).copy(0.2f)
-        else Color(0xFF787880).copy(0.36f)
-    val bufferColor =
-        if (isLightTheme) Color(0xFF787878).copy(0.4f)
-        else Color(0xFF787880).copy(0.5f)
-
-    val trackBackdrop = rememberLayerBackdrop()
-
-    BoxWithConstraints(
-        modifier.fillMaxWidth(),
-        contentAlignment = Alignment.CenterStart
-    ) {
-        val trackWidth = constraints.maxWidth
-
-        val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
-        val animationScope = rememberCoroutineScope()
-        var didDrag by remember { mutableStateOf(false) }
-        val dampedDragAnimation = remember(animationScope) {
-            DampedDragAnimation(
-                animationScope = animationScope,
-                initialValue = value,
-                valueRange = valueRange,
-                visibilityThreshold = visibilityThreshold,
-                initialScale = 1f,
-                pressedScale = 1.5f,
-                onDragStarted = {},
-                onDragStopped = {
-                    if (didDrag) {
-                        onValueChange(targetValue)
-                    }
-                },
-                onDrag = { _, dragAmount ->
-                    if (!didDrag) {
-                        didDrag = dragAmount.x != 0f
-                    }
-                    val delta = (valueRange.endInclusive - valueRange.start) * (dragAmount.x / trackWidth)
-                    onValueChange(
-                        if (isLtr) (targetValue + delta).coerceIn(valueRange)
-                        else (targetValue - delta).coerceIn(valueRange)
-                    )
-                }
-            )
-        }
-        
-        // Update animation when value changes externally
-        LaunchedEffect(value) {
-             if (dampedDragAnimation.targetValue != value) {
-                 dampedDragAnimation.updateValue(value)
-             }
-        }
-
-        Box(Modifier.layerBackdrop(trackBackdrop)) {
-            
-            // Helper to draw segments with gaps
-            fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSegments(
-                color: Color,
-                width: Float,
-                height: Float,
-                totalTrackWidth: Float
-            ) {
-                 val gapSize = 2.dp.toPx()
-                 val range = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.001f)
-                 
-                 if (chapters.isEmpty()) {
-                     drawRect(color = color, size = androidx.compose.ui.geometry.Size(width, height))
-                 } else {
-                     val chapterPositions = chapters
-                         .map { (it - valueRange.start) / range * totalTrackWidth }
-                         .filter { it > 0f && it < totalTrackWidth }
-                         .sorted()
-                         
-                     var currentX = 0f
-                     chapterPositions.forEach { pos ->
-                         val gapStart = pos - gapSize / 2
-                         val gapEnd = pos + gapSize / 2
-                         
-                         // Draw up to gap start
-                         if (gapStart > currentX) {
-                             val segmentEnd = gapStart.coerceAtMost(width)
-                             if (segmentEnd > currentX) {
-                                 drawRect(
-                                     color = color,
-                                     topLeft = androidx.compose.ui.geometry.Offset(currentX, 0f),
-                                     size = androidx.compose.ui.geometry.Size(segmentEnd - currentX, height)
-                                 )
-                             }
-                         }
-                         currentX = gapEnd
-                     }
-                     
-                     // Draw remaining segment
-                     if (currentX < width) {
-                         drawRect(
-                             color = color,
-                             topLeft = androidx.compose.ui.geometry.Offset(currentX, 0f),
-                             size = androidx.compose.ui.geometry.Size(width - currentX, height)
-                         )
-                     }
-                 }
-            }
-
-            // Track with Chapter Gaps
-            androidx.compose.foundation.Canvas(
-                Modifier
-                    .clip(ContinuousCapsule)
-                    .height(6f.dp)
-                    .fillMaxWidth()
-                    .pointerInput(animationScope) {
-                        detectTapGestures { position ->
-                            val delta = (valueRange.endInclusive - valueRange.start) * (position.x / trackWidth)
-                            val targetValue =
-                                (if (isLtr) valueRange.start + delta
-                                else valueRange.endInclusive - delta)
-                                    .coerceIn(valueRange)
-                            dampedDragAnimation.animateToValue(targetValue)
-                            onValueChange(targetValue)
-                            onValueChangeFinished?.invoke()
-                        }
-                    }
-            ) {
-                drawSegments(trackColor, size.width, size.height, size.width)
-            }
-
-            // Buffer / Read-ahead Bar
-            if (readAheadValue > valueRange.start) {
-                val bufferProgress = ((readAheadValue - valueRange.start) / (valueRange.endInclusive - valueRange.start)).coerceIn(0f, 1f)
-                androidx.compose.foundation.Canvas(
-                    Modifier
-                        .clip(ContinuousCapsule)
-                        .height(6f.dp)
-                        .fillMaxWidth()
-                ) {
-                    drawSegments(bufferColor, size.width * bufferProgress, size.height, size.width)
-                }
-            }
-            
-            // Filled Progress Bar (Accent)
-            androidx.compose.foundation.Canvas(
-                Modifier
-                    .clip(ContinuousCapsule)
-                    .height(6f.dp)
-                    .fillMaxWidth()
-            ) {
-                val filledWidth = (size.width * dampedDragAnimation.progress).coerceAtLeast(0f)
-                drawSegments(accentColor, filledWidth, size.height, size.width)
-            }
-        }
-
-        Box(
-            Modifier
-                .graphicsLayer {
-                    translationX =
-                        (-size.width / 2f + trackWidth * dampedDragAnimation.progress)
-                            .fastCoerceIn(-size.width / 4f, trackWidth - size.width * 3f / 4f) * if (isLtr) 1f else -1f
-                }
-                .then(dampedDragAnimation.modifier)
-                .drawBackdrop(
-                    backdrop = rememberCombinedBackdrop(
-                        backdrop,
-                        rememberBackdrop(trackBackdrop) { drawBackdrop ->
-                            val progress = dampedDragAnimation.pressProgress
-                            val scaleX = lerp(2f / 3f, 1f, progress)
-                            val scaleY = lerp(0f, 1f, progress)
-                            scale(scaleX, scaleY) {
-                                drawBackdrop()
-                            }
-                        }
-                    ),
-                    shape = { ContinuousCapsule },
-                    effects = {
-                        val progress = dampedDragAnimation.pressProgress
-                        blur(8f.dp.toPx() * (1f - progress))
-                        lens(
-                            10f.dp.toPx() * progress,
-                            14f.dp.toPx() * progress,
-                            chromaticAberration = true
-                        )
-                    },
-                    highlight = {
-                        val progress = dampedDragAnimation.pressProgress
-                        Highlight.Ambient.copy(
-                            width = Highlight.Ambient.width / 1.5f,
-                            blurRadius = Highlight.Ambient.blurRadius / 1.5f,
-                            alpha = progress
-                        )
-                    },
-                    shadow = {
-                        Shadow(
-                            radius = 4f.dp,
-                            color = Color.Black.copy(alpha = 0.05f)
-                        )
-                    },
-                    innerShadow = {
-                        val progress = dampedDragAnimation.pressProgress
-                        InnerShadow(
-                            radius = 4f.dp * progress,
-                            alpha = progress
-                        )
-                    },
-                    layerBlock = {
-                        scaleX = dampedDragAnimation.scaleX
-                        scaleY = dampedDragAnimation.scaleY
-                        val velocity = dampedDragAnimation.velocity / 10f
-                        scaleX /= 1f - (velocity * 0.75f).fastCoerceIn(-0.2f, 0.2f)
-                        scaleY *= 1f - (velocity * 0.25f).fastCoerceIn(-0.2f, 0.2f)
-                    },
-                    onDrawSurface = {
-                        val progress = dampedDragAnimation.pressProgress
-                        drawRect(Color.White.copy(alpha = 1f - progress))
-                    }
-                )
-                .size(40f.dp, 24f.dp)
-        )
-    }
-}
-
-@Composable
-fun LiquidGlass(
-    backdrop: Backdrop,
-    modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(16.dp),
-    blurRadius: Dp = 10.dp,
-    refractionAmount: Float = 0.5f,
-    highlight: Highlight = Highlight.Default,
-    shadow: Shadow? = Shadow.Default,
-    content: @Composable () -> Unit
-) {
-    Box(
-        modifier = modifier
-            .drawBackdrop(
-                backdrop = backdrop,
-                shape = { shape },
-                effects = {
-                    blur(blurRadius.toPx())
-                    lens(
-                        refractionHeight = blurRadius.toPx() / 2,
-                        refractionAmount = blurRadius.toPx() * refractionAmount,
-                        chromaticAberration = true
-                    )
-                },
-                highlight = { highlight },
-                shadow = { shadow },
-                onDrawSurface = {
-                     // Optional: add a slight tint if needed
-                }
-            )
-    ) {
-        content()
-    }
 }

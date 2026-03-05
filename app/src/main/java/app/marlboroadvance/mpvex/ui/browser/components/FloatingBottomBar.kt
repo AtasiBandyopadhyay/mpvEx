@@ -87,6 +87,88 @@ fun FloatingBottomBar(
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy)
     ) + fadeOut(),
   ) {
+    Surface(
+      modifier = Modifier
+        .windowInsetsPadding(WindowInsets.systemBars)
+        .padding(horizontal = 20.dp, vertical = 8.dp),
+      shape = RoundedCornerShape(32.dp),
+      color = MaterialTheme.colorScheme.surfaceContainerHigh,
+      tonalElevation = 3.dp,
+      shadowElevation = 8.dp
+    ) {
+      Row(
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        FilledTonalIconButton(
+          onClick = onCopyClick,
+          enabled = showCopy,
+          modifier = Modifier.size(50.dp),
+          colors = IconButtonDefaults.filledTonalIconButtonColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+          )
+        ) {
+          Icon(
+            Icons.Filled.ContentCopy, 
+            contentDescription = "Copy",
+            modifier = Modifier.size(24.dp)
+          )
+        }
+        
+        FilledTonalIconButton(
+          onClick = onMoveClick,
+          enabled = showMove,
+          modifier = Modifier.size(50.dp),
+          colors = IconButtonDefaults.filledTonalIconButtonColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+          )
+        ) {
+          Icon(
+            Icons.AutoMirrored.Filled.DriveFileMove, 
+            contentDescription = "Move",
+            modifier = Modifier.size(24.dp)
+          )
+        }
+        
+        FilledTonalIconButton(
+          onClick = onRenameClick,
+          enabled = showRename,
+          modifier = Modifier.size(50.dp),
+          colors = IconButtonDefaults.filledTonalIconButtonColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+          )
+        ) {
+          Icon(
+            Icons.Filled.DriveFileRenameOutline, 
+            contentDescription = "Rename",
+            modifier = Modifier.size(24.dp)
+          )
+        }
+        
+        FilledTonalIconButton(
+          onClick = onAddToPlaylistClick,
+          enabled = showAddToPlaylist,
+          modifier = Modifier.size(50.dp),
+          colors = IconButtonDefaults.filledTonalIconButtonColors()
+        ) {
+          Icon(
+            Icons.AutoMirrored.Filled.PlaylistAdd, 
+            contentDescription = "Add to Playlist",
+            modifier = Modifier.size(24.dp)
+          )
+        }
+        
+        FilledTonalIconButton(
+          onClick = onDeleteClick,
+          enabled = showDelete,
+          modifier = Modifier.size(50.dp),
+          colors = IconButtonDefaults.filledTonalIconButtonColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer
+          )
     if (enableLiquidGlass && backdrop != null) {
        // Liquid Glass Implementation (Static, no complex navigation logic)
        val isDark = isSystemInDarkTheme()
